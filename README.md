@@ -55,10 +55,21 @@ means gemini-pda-mainline. "The owner" is the project's author, and "the station
 `./check` looks for personal paths, keys, MAC addresses, images and firmware, and runs ShellCheck. Run
 it before you commit.
 
+## Contributing
+
+There is no agreement to sign. Your contribution has the license of the file it changes, and
+[MIT](LICENSE) for a new file that states none. Sign off every commit with `git commit -s`: it
+certifies that you may submit the work under that license
+([Developer Certificate of Origin](https://developercertificate.org/)).
+
 ## License
 
-The project's own files are [MIT](LICENSE). The mpv and libplacebo recipes are Arch Linux's, under
-0BSD. The VA-API driver's recipe is GPL-3.0-or-later. A patch has the license of the program it
-changes. The header of a file wins where it says something else.
+[MIT](LICENSE), with two exceptions:
 
-This project is not affiliated with Planet Computers, MediaTek or Google.
+- a file that states another license has that one;
+- a patch has the license of the code it changes.
+
+A package recipe's license is separate from that of the program it builds.
+
+No firmware is included. This project is not affiliated with Planet Computers, MediaTek, Google or
+Arch Linux ARM.
