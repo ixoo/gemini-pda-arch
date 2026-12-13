@@ -60,3 +60,5 @@ it before you commit.
 The project's own files are [MIT](LICENSE). The mpv and libplacebo recipes are Arch Linux's, under
 0BSD. The VA-API driver's recipe is GPL-3.0-or-later. A patch has the license of the program it
 changes. The header of a file wins where it says something else.
+
+This project is not affiliated with Planet Computers, MediaTek or Google.
