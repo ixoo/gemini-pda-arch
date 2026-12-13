@@ -42,10 +42,10 @@ index 8bccad8..890187e 100644
  #define V4L2_PIX_FMT_SGBRG8  v4l2_fourcc('G', 'B', 'R', 'G') /*  8  GBGB.. RGRG.. */
  #define V4L2_PIX_FMT_SGRBG8  v4l2_fourcc('G', 'R', 'B', 'G') /*  8  GRGR.. BGBG.. */
 diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
-index 9457d62..6b4be94 100644
+index 9457d62..0999b3d 100644
 --- a/src/ipa/libipa/camera_sensor_helper.cpp
 +++ b/src/ipa/libipa/camera_sensor_helper.cpp
-@@ -542,6 +542,17 @@ public:
+@@ -542,6 +542,19 @@ public:
  };
  REGISTER_CAMERA_SENSOR_HELPER("imx214", CameraSensorHelperImx214)
  
@@ -54,6 +54,8 @@ index 9457d62..6b4be94 100644
 +public:
 +	CameraSensorHelperHi556()
 +	{
++		/* Measured at the shortest exposure: 64 at 10bits. */
++		blackLevel_ = 4096;
 +		/* From the vendor driver: code = real gain * 16 - 16. */
 +		gain_ = AnalogueGainLinear{ 1, 16, 0, 16 };
 +	}
@@ -63,6 +65,42 @@ index 9457d62..6b4be94 100644
  class CameraSensorHelperImx219 : public CameraSensorHelper
  {
  public:
+diff --git a/src/ipa/simple/data/hi556.yaml b/src/ipa/simple/data/hi556.yaml
+new file mode 100644
+index 0000000..27f9ca9
+--- /dev/null
++++ b/src/ipa/simple/data/hi556.yaml
+@@ -0,0 +1,18 @@
++# SPDX-License-Identifier: CC0-1.0
++%YAML 1.1
++---
++# Measured on one Gemini PDA: flat sRGB colours on a laptop screen, raw averages less the
++# black frame, rows fitted to sum to 1. One light source only, so one matrix for all.
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++  - Ccm:
++      ccms:
++        - ct: 6500
++          ccm: [  1.6347, -0.6904,  0.0557,
++                 -0.2428,  1.5176, -0.2748,
++                  0.0509, -0.5982,  1.5473 ]
++  - Adjust:
++  - Agc:
++...
+diff --git a/src/ipa/simple/data/meson.build b/src/ipa/simple/data/meson.build
+index 92795ee..8548339 100644
+--- a/src/ipa/simple/data/meson.build
++++ b/src/ipa/simple/data/meson.build
+@@ -1,6 +1,7 @@
+ # SPDX-License-Identifier: CC0-1.0
+ 
+ conf_files = files([
++    'hi556.yaml',
+     'uncalibrated.yaml',
+ ])
+ 
 diff --git a/src/libcamera/bayer_format.cpp b/src/libcamera/bayer_format.cpp
 index 3dab91f..d34e661 100644
 --- a/src/libcamera/bayer_format.cpp
