@@ -7,7 +7,7 @@
 # update does not put Arch's back.
 pkgname=libcamera-mt6797
 pkgver=0.7.2
-pkgrel=3
+pkgrel=4
 _commit=191e202178f02430b5942397c70d215cdd2056fa
 pkgdesc='Camera support library, with the Gemini PDA camera'
 arch=('aarch64')

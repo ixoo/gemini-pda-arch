@@ -3,5 +3,7 @@
 # qutebrowser with libcamera's webcam shim, so web pages can use the camera. QtWebEngine looks
 # for a webcam on /dev/video*, where the kernel offers only the sensor's raw picture; its
 # PipeWire camera support crashes on enumeration (qt6-webengine 6.140.0). umbriel-session puts
-# this directory first in PATH.
+# this directory first in PATH. It also takes the shim's 24-bit RGB as blue first, which swapped
+# red and blue in every page; the variable is ours (packages/libcamera/mt6797.patch).
+export LIBCAMERA_V4L2_SWAP_RGB24=1
 exec libcamerify /usr/bin/qutebrowser "$@"

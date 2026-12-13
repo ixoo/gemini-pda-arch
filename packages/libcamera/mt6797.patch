@@ -435,3 +435,111 @@ index e8b3eb9..b6c5bd5 100644
  	{ V4L2PixelFormat(V4L2_PIX_FMT_SGRBG10P),
  		{ formats::SGRBG10_CSI2P, "10-bit Bayer GRGR/BGBG Packed" } },
  	{ V4L2PixelFormat(V4L2_PIX_FMT_SRGGB10P),
+diff --git a/src/v4l2/v4l2_camera_proxy.cpp b/src/v4l2/v4l2_camera_proxy.cpp
+index 03cd481..5a71c14 100644
+--- a/src/v4l2/v4l2_camera_proxy.cpp
++++ b/src/v4l2/v4l2_camera_proxy.cpp
+@@ -11,6 +11,7 @@
+ #include <errno.h>
+ #include <numeric>
+ #include <set>
++#include <stdlib.h>
+ #include <string.h>
+ #include <sys/mman.h>
+ #include <unistd.h>
+@@ -39,6 +40,32 @@ using namespace std::literals::chrono_literals;
+ 
+ LOG_DECLARE_CATEGORY(V4L2Compat)
+ 
++/*
++ * Chromium reads V4L2_PIX_FMT_RGB24 as blue, green, red. With
++ * LIBCAMERA_V4L2_SWAP_RGB24 set, swap the two 24-bit formats for it.
++ */
++static PixelFormat swapRgb24(PixelFormat format)
++{
++	static const bool swap = getenv("LIBCAMERA_V4L2_SWAP_RGB24");
++
++	if (swap && format == formats::RGB888)
++		return formats::BGR888;
++	if (swap && format == formats::BGR888)
++		return formats::RGB888;
++
++	return format;
++}
++
++static V4L2PixelFormat fromPixelFormat(PixelFormat format)
++{
++	return V4L2PixelFormat::fromPixelFormat(swapRgb24(format))[0];
++}
++
++static PixelFormat toPixelFormat(V4L2PixelFormat format)
++{
++	return swapRgb24(format.toPixelFormat());
++}
++
+ V4L2CameraProxy::V4L2CameraProxy(unsigned int index,
+ 				 std::shared_ptr<Camera> camera)
+ 	: refcount_(0), index_(index), bufferCount_(0), currentBuf_(0),
+@@ -184,7 +211,7 @@ void V4L2CameraProxy::setFmtFromConfig(const StreamConfiguration &streamConfig)
+ 
+ 	v4l2PixFormat_.width        = size.width;
+ 	v4l2PixFormat_.height       = size.height;
+-	v4l2PixFormat_.pixelformat  = V4L2PixelFormat::fromPixelFormat(streamConfig.pixelFormat)[0];
++	v4l2PixFormat_.pixelformat  = fromPixelFormat(streamConfig.pixelFormat);
+ 	v4l2PixFormat_.field        = V4L2_FIELD_NONE;
+ 	v4l2PixFormat_.bytesperline = streamConfig.stride;
+ 	v4l2PixFormat_.sizeimage    = streamConfig.frameSize;
+@@ -287,7 +314,7 @@ int V4L2CameraProxy::vidioc_enum_framesizes(V4L2CameraFile *file, struct v4l2_fr
+ 		<< "[" << file->description() << "] " << __func__ << "()";
+ 
+ 	V4L2PixelFormat v4l2Format = V4L2PixelFormat(arg->pixel_format);
+-	PixelFormat format = v4l2Format.toPixelFormat();
++	PixelFormat format = toPixelFormat(v4l2Format);
+ 	/*
+ 	 * \todo This might need to be expanded as few pipeline handlers
+ 	 * report StreamFormats.
+@@ -315,7 +342,7 @@ int V4L2CameraProxy::vidioc_enum_fmt(V4L2CameraFile *file, struct v4l2_fmtdesc *
+ 		return -EINVAL;
+ 
+ 	PixelFormat format = streamConfig_.formats().pixelformats()[arg->index];
+-	V4L2PixelFormat v4l2Format = V4L2PixelFormat::fromPixelFormat(format)[0];
++	V4L2PixelFormat v4l2Format = fromPixelFormat(format);
+ 
+ 	arg->flags = format == formats::MJPEG ? V4L2_FMT_FLAG_COMPRESSED : 0;
+ 	utils::strlcpy(reinterpret_cast<char *>(arg->description),
+@@ -344,7 +371,7 @@ int V4L2CameraProxy::vidioc_g_fmt(V4L2CameraFile *file, struct v4l2_format *arg)
+ int V4L2CameraProxy::tryFormat(struct v4l2_format *arg)
+ {
+ 	V4L2PixelFormat v4l2Format = V4L2PixelFormat(arg->fmt.pix.pixelformat);
+-	PixelFormat format = v4l2Format.toPixelFormat();
++	PixelFormat format = toPixelFormat(v4l2Format);
+ 	Size size(arg->fmt.pix.width, arg->fmt.pix.height);
+ 
+ 	StreamConfiguration config;
+@@ -358,7 +385,7 @@ int V4L2CameraProxy::tryFormat(struct v4l2_format *arg)
+ 
+ 	arg->fmt.pix.width        = config.size.width;
+ 	arg->fmt.pix.height       = config.size.height;
+-	arg->fmt.pix.pixelformat  = V4L2PixelFormat::fromPixelFormat(config.pixelFormat)[0];
++	arg->fmt.pix.pixelformat  = fromPixelFormat(config.pixelFormat);
+ 	arg->fmt.pix.field        = V4L2_FIELD_NONE;
+ 	arg->fmt.pix.bytesperline = config.stride;
+ 	arg->fmt.pix.sizeimage    = config.frameSize;
+@@ -392,7 +419,7 @@ int V4L2CameraProxy::vidioc_s_fmt(V4L2CameraFile *file, struct v4l2_format *arg)
+ 
+ 	Size size(arg->fmt.pix.width, arg->fmt.pix.height);
+ 	V4L2PixelFormat v4l2Format = V4L2PixelFormat(arg->fmt.pix.pixelformat);
+-	ret = vcam_->configure(&streamConfig_, size, v4l2Format.toPixelFormat(),
++	ret = vcam_->configure(&streamConfig_, size, toPixelFormat(v4l2Format),
+ 			       bufferCount_);
+ 	if (ret < 0)
+ 		return -EINVAL;
+@@ -539,7 +566,7 @@ int V4L2CameraProxy::vidioc_reqbufs(V4L2CameraFile *file, struct v4l2_requestbuf
+ 	Size size(v4l2PixFormat_.width, v4l2PixFormat_.height);
+ 	V4L2PixelFormat v4l2Format = V4L2PixelFormat(v4l2PixFormat_.pixelformat);
+ 	int ret = vcam_->configure(&streamConfig_, size,
+-				   v4l2Format.toPixelFormat(), arg->count);
++				   toPixelFormat(v4l2Format), arg->count);
+ 	if (ret < 0)
+ 		return -EINVAL;
+ 
