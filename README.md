@@ -18,7 +18,7 @@ anything to a device.
 
 | Path | What it does |
 | --- | --- |
-| [packages/](packages) | Arch recipes: `gemini-base` (setup, drivers, power, desktop defaults), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libplacebo and mpv |
+| [packages/](packages) | Arch recipes: `gemini-base` (setup, drivers, power, desktop defaults), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv |
 | [card/](card) | Builds the microSD system, and copies the device's firmware onto it |
 | [image/](image) | Builds the boot image: a kernel, a device tree and a small system in memory that starts the card |
 | [image/release/](image/release) | The public version of that small system, from Alpine packages pinned by checksum |

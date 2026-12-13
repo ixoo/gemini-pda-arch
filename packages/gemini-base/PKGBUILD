@@ -3,7 +3,7 @@
 # Built by card/build-card.sh, which stages the boot image's audio-start and display-start
 # here, so each file has one copy in the repository.
 pkgname=gemini-base
-pkgver=87
+pkgver=88
 pkgrel=1
 pkgdesc='Gemini PDA boot-time setup: modules, audio, display, Wi-Fi country, first boot, Umbriel and Noctalia session'
 arch=('aarch64')
@@ -34,7 +34,9 @@ depends=('kmod' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbriel' 'nocta
          # gpsd.socket, so gpsdctl finds a running gpsd rather than starting its own).
          'gpsd' 'geoclue'
          # The VA-API driver for the video decoder (owner, 2026-11-12).
-         'libva-v4l2-request-mt6797')
+         'libva-v4l2-request-mt6797'
+         # The camera, for qutebrowser's video calls (owner, 2026-12-13).
+         'libcamera-mt6797')
 # The owner's sudo policy is theirs: an edited 10-gemini-wheel stays, and an upgrade puts the
 # package's copy beside it as .pacnew (owner's NOPASSWD was replaced by gemini-base 40 and 42).
 backup=('etc/iwd/main.conf' 'etc/vconsole.conf' 'etc/geoclue/conf.d/95-gemini.conf'
@@ -56,13 +58,13 @@ source=(gemini-modules.service modules-load.conf gemini-audio.service audio-star
         cpus-dark gemini-sodi.service sudoers-cpus-dark lid-unplug lid-unplug.rules spm-sleep.conf
         cpu-profile power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
         power-profiles.dbus-policy vconsole-setup.service upower-order.conf gemini-big-cores.service
-        wifi-power-save wifi-power-save.rules
+        wifi-power-save wifi-power-save.rules qutebrowser
         "gemini.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
 sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
-            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             '56baafdde43da9e3d66474f231a9bfd9d8d9fda40cd4c4af939ae1251db426cb'
             '6ca90f4b67dced4062894d6d77f4cc39343df9e359fc12f5e5d3c89ef2a3ef6d'
             '2a2c8d95973ad6b18d05a4667497d78e4bf97a0d69e4a1870750a19a2a75af6d')
@@ -138,6 +140,7 @@ package() {
     ln -s v4l2_request_drv_video.so "$pkgdir/usr/lib/dri/panfrost_drv_video.so"
     # qutebrowser: AV1 and 10-bit VP9 reported unsupported, so sites send what the decoder
     # handles. first-login links it into each user's greasemonkey directory.
+    install -Dm755 qutebrowser "$pkgdir/usr/lib/gemini/bin/qutebrowser"
     install -Dm644 gemini-no-av1.user.js "$pkgdir/usr/share/gemini/qutebrowser/gemini-no-av1.user.js"
     # Noctalia settings that cut wakeups on battery; first-login links them into each user's
     # config directory, since Noctalia reads only that.

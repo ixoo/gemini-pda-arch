@@ -166,6 +166,8 @@ mpv_sha=$(build_local mpv mpv)
 # The VA-API driver for the video decoder, the video session's recipe; gemini-base depends
 # on it, so it comes first.
 libva_sha=$(build_local libva-v4l2-request "the VA-API driver" libva-v4l2-request-mt6797)
+# libcamera with the Gemini's camera, which gemini-base depends on too.
+libcamera_sha=$(build_local libcamera libcamera libcamera-mt6797)
 
 # gemini-base (step 3), built from packages/gemini-base with the station's audio-start and
 # display-start staged beside it, by makepkg as nobody; fakeroot only for the build.
@@ -296,6 +298,7 @@ cat >"$out/card.json" <<EOF
   "libplacebo_sha256": "$libplacebo_sha",
   "mpv_sha256": "$mpv_sha",
   "libva_v4l2_request_sha256": "$libva_sha",
+  "libcamera_sha256": "$libcamera_sha",
   "gemini_base_sha256": "$base_sha",
   "gnss_mt6797d_sha256": "$gnss_sha",
   "systemd": "$systemd",

@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# qutebrowser with libcamera's webcam shim, so web pages can use the camera. QtWebEngine looks
+# for a webcam on /dev/video*, where the kernel offers only the sensor's raw picture; its
+# PipeWire camera support crashes on enumeration (qt6-webengine 6.140.0). umbriel-session puts
+# this directory first in PATH.
+exec libcamerify /usr/bin/qutebrowser "$@"
