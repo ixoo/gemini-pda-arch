@@ -22,8 +22,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
-BOOT = REPO/'experiments/2026-07-12-boot-contract-recovery/scripts'
+BOOT = HERE/'tools'
 NAME, CMDLINE = 'gemini-obs-P', 'bootopt=64S3,32N2,64N2'
 DTB = os.environ.get('STATION_DTB', 'mt6797-gemini-pda-station-a72.dtb')
 # Loaded only by the init's off-by-default cpufreq gate or by hand, so packed when the

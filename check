@@ -1,0 +1,27 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Checks the tracked files before a commit: no personal paths, keys, tokens or MAC
+# addresses, no images, firmware or other binaries, and ShellCheck on the scripts.
+set -uo pipefail
+cd "$(dirname "$0")" || exit 2
+failed=0
+fail() { echo "check: $1" >&2; failed=1; }
+
+private='/(Users|home)/[A-Za-z0-9._-]+/|BEGIN ([A-Z]+ )?PRIVATE KEY|ssh-(ed25519|rsa) AAAA'
+private+='|gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}|(^|[^0-9A-Fa-f:])([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}($|[^0-9A-Fa-f:])'
+# The check itself holds the patterns.
+git grep -nIE "$private" -- ':!check' && fail 'a personal path, key, token or MAC address'
+git ls-files | grep -iE '\.(img|bin|raw|dump|dtbo?|cpio|ext4|ko|o|elf|key|pem|zst|xz|gz)$' && fail 'an image, firmware or archive'
+binary=$(git ls-files -z | xargs -0 grep -LI '' 2>/dev/null)
+[ -z "$binary" ] || fail "binary or empty files: $binary"
+
+git grep -lzE '^#!/(usr/)?bin/(env )?(ba)?sh' | xargs -0 shellcheck -S warning || fail ShellCheck
+python3 - <<'PY' || fail 'a Python file does not parse'
+import ast, pathlib, subprocess
+for name in subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines():
+    text = pathlib.Path(name).read_bytes()
+    if name.endswith(".py") or text.startswith((b"#!/usr/bin/env python3", b"#!/usr/bin/python3")):
+        ast.parse(text, name)
+PY
+[ "$failed" = 0 ] && echo check=pass
+exit "$failed"

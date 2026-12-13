@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Build the microSD root image for the Arch root (README.md, step 2), in the dev VM.
+# Build the microSD root image for the Arch root, on an aarch64 Linux host.
 # usage: sudo build-card.sh CACHE_DIR OUTPUT_DIR [SIZE]
 #
 # Fetches the official Arch Linux ARM aarch64 tarball and its signature into
@@ -12,11 +12,11 @@
 # gemini-arch. The root is the tarball, with:
 #   - the kernel, linux-firmware and mkinitcpio packages removed, and ignored;
 #   - upgraded from the official repositories, with iwd, iw, wireless-regdb and sudo;
-#   - Umbriel built from ./umbriel's pinned commit, Noctalia from ./noctalia (the
-#     repository's version with a patch), libplacebo and mpv from ./libplacebo and
-#     ./mpv (Arch's recipes with a patch each), and gemini-base built from
-#     ./gemini-base, both installed, with gemini-base's units enabled, and the GNSS
-#     daemon built from ../2026-11-10-gemini-gnss-daemon, installed but not enabled;
+#   - Umbriel built from packages/umbriel's pinned commit, Noctalia from packages/noctalia (the
+#     repository's version with a patch), libplacebo and mpv from packages/libplacebo
+#     and packages/mpv (Arch's recipes with a patch each), and gemini-base built from
+#     packages/gemini-base, both installed, with gemini-base's units enabled, and the GNSS
+#     daemon built from packages/gnss-mt6797d, installed but not enabled;
 #   - root locked and the default alarm user removed; sshd masked;
 #   - the stock systemd-firstboot.service masked: it asks on /dev/console, which is
 #     the serial port here, and holds sysinit.target until answered (R1);
@@ -125,17 +125,17 @@ in_root pacman-key --gpgdir /run/pacman-gnupg --populate archlinuxarm >/dev/null
 in_root pacman --gpgdir /run/pacman-gnupg -Syu --needed --noconfirm --noprogressbar "${EXTRA[@]}" >"$work/pacman.log" 2>&1 ||
 	{ tail -20 "$work/pacman.log" >&2; echo "build-card: pacman failed" >&2; exit 1; }
 
-here=$(cd "$(dirname "$0")" && pwd)
-# Packages built here from ./umbriel (Umbriel at a pinned upstream commit: no repository
-# ships it) and ./noctalia (the repository's Noctalia with a patch). Each is built by
+packages_dir=$(cd "$(dirname "$0")/../packages" && pwd)
+# Packages built here from packages/umbriel (Umbriel at a pinned upstream commit: no repository
+# ships it) and packages/noctalia (the repository's Noctalia with a patch). Each is built by
 # makepkg as nobody on the image's disk, since the build is larger than /run; its
 # dependencies and build tools, read from its PKGBUILD, go in as dependencies, and the
 # build tools leave again once nothing needs them. Prints the package's SHA-256.
-# usage: build_local DIR NAME [PKGNAME], DIR relative to this directory; PKGNAME defaults
+# usage: build_local DIR NAME [PKGNAME], DIR in packages/; PKGNAME defaults
 # to DIR's own name.
 build_local() {
-	local dir=$here/$1 name=$2 pkgname=${3:-${1##*/}} deps lbuild pkg
-	# The recipes are this directory's own, which makepkg sources anyway.
+	local dir=$packages_dir/$1 name=$2 pkgname=${3:-${1##*/}} deps lbuild pkg
+	# The recipes are this repository's own, which makepkg sources anyway.
 	# shellcheck disable=SC1091,SC2154 # sourced at run time; arrays the PKGBUILD defines
 	deps=$(cd "$dir" && . ./PKGBUILD && echo "${depends[*]} ${makedepends[*]}")
 	# shellcheck disable=SC2086 # the dependency list splits on purpose
@@ -165,16 +165,14 @@ libplacebo_sha=$(build_local libplacebo libplacebo)
 mpv_sha=$(build_local mpv mpv)
 # The VA-API driver for the video decoder, the video session's recipe; gemini-base depends
 # on it, so it comes first.
-libva_sha=$(build_local ../2026-11-09-mt6797-video-codec/libva-v4l2-request "the VA-API driver" libva-v4l2-request-mt6797)
+libva_sha=$(build_local libva-v4l2-request "the VA-API driver" libva-v4l2-request-mt6797)
 
-# gemini-base (step 3), built from this directory with the station's audio-start and
+# gemini-base (step 3), built from packages/gemini-base with the station's audio-start and
 # display-start staged beside it, by makepkg as nobody; fakeroot only for the build.
-station=$here/../2026-10-30-mainline-dev-station/initramfs
-ucm=$here/../2026-11-08-gemini-audio-ucm/ucm2
+station=$packages_dir/../image/initramfs
 build=$mnt/run/build
 mkdir -p "$build/src" "$build/out"
-cp "$here"/gemini-base/* "$station/audio-start" "$station/display-start" \
-	"$ucm/conf.d/mt6797-mt6351/mt6797-mt6351.conf" "$ucm/Gemini/HiFi.conf" "$build/src/"
+cp "$packages_dir"/gemini-base/* "$station/audio-start" "$station/display-start" "$build/src/"
 chown -R 65534:65534 "$build"
 # gemini-base's makedepends: perl and kbd come with the tarball; xkeyboard-config stays,
 # since the compositor needs it too.
@@ -190,12 +188,9 @@ in_root pacman --gpgdir /run/pacman-gnupg -U --noconfirm --noprogressbar "/run/b
 # The GNSS daemon (owner, 2026-11-10: "gnss userland to produce a fix and position"), the
 # GNSS session's package, built the same way from its own directory. Not enabled: starting
 # gnss-mt6797.service switches the GPS radio on.
-gnss=$here/../2026-11-10-gemini-gnss-daemon
+gnss=$packages_dir/gnss-mt6797d
 mkdir -p "$build/gnss"
-# The whole directory. makepkg looks for a local source by its file name in the build
-# directory, so plugin files in a noctalia-gnss/ subdirectory (4e6b52c8) also go there flat.
 cp -R "$gnss"/. "$build/gnss/"
-if [ -d "$gnss/noctalia-gnss" ]; then cp "$gnss"/noctalia-gnss/* "$build/gnss/"; fi
 chown -R 65534:65534 "$build/gnss"
 chroot "$mnt" /usr/bin/runuser -u nobody -- /usr/bin/env -i PATH=/usr/bin HOME=/run/build LANG=C \
 	PKGDEST=/run/build/out sh -c 'cd /run/build/gnss && makepkg --nodeps --noprogressbar' >"$work/gnss-makepkg.log" 2>&1 ||

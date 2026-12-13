@@ -12,14 +12,13 @@
 set -eu
 umask 022
 here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$here/../../.." && pwd)
+image=$(cd "$here/.." && pwd)
 work=$1
 archive=alpine-minirootfs-3.22.7-aarch64.tar.gz
 sha256=7e9b34ff3304381909e566e2c93de450664ccc724191261423974fc121c11623
 base=https://dl-cdn.alpinelinux.org/alpine/v3.22
 # generate-console-keymap.py refuses anything but this exact file, by its SHA-256.
 keymap_url=https://raw.githubusercontent.com/torvalds/linux/v7.1/drivers/tty/vt/defkeymap.c_shipped
-keymap_dir=$repo/experiments/2026-07-20-keyboard-console-map-diagnostic
 
 mkdir -p "$work"
 cd "$work"
@@ -42,8 +41,8 @@ sudo mount --bind /dev root/dev
 trap 'sudo umount root/proc root/dev' EXIT
 # shellcheck disable=SC2016 # expanded inside the chroot
 sudo chroot root /bin/sh -c 'apk add -q --no-progress --no-network --no-cache $(find /pkgs -name "*.apk")'
-sudo cp "$repo/experiments/2026-10-30-mainline-dev-station/backlight-policy.c" \
-	"$keymap_dir/src/console-unicode-mode.c" root/tmp/
+sudo cp "$image/backlight-policy.c" \
+	"$image/tools/console-unicode-mode.c" root/tmp/
 sudo chroot root gcc -static -O2 -s -Wall -Wextra -Werror -fno-ident \
 	-o /tmp/backlight-policy /tmp/backlight-policy.c
 sudo chroot root gcc -static -Os -s -std=c11 -Wall -Wextra -Werror -fno-ident \
@@ -54,7 +53,7 @@ mkdir -p stage/bin stage/dev stage/etc stage/lib/firmware/mediatek/mt6797 stage/
 	stage/run stage/sys out/tools
 install -d -m 700 stage/etc/dropbear stage/root stage/root/.ssh
 printf 'root:x:0:\n' > stage/etc/group
-python3 -I "$keymap_dir/scripts/generate-console-keymap.py" \
+python3 -I "$image/tools/generate-console-keymap.py" \
 	--source defkeymap.c_shipped --output stage/etc/gemini-us.bkeymap
 install -m 755 root/lib/ld-musl-aarch64.so.1 stage/lib/
 ln -s ld-musl-aarch64.so.1 stage/lib/libc.musl-aarch64.so.1

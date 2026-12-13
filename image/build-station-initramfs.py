@@ -31,9 +31,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
 parse_newc = runpy.run_path(
-    str(REPO/'experiments/2026-07-25-emmc-development/scripts/validate-emmc-initramfs.py'))['parse_newc']
+    str(HERE/'tools/validate-emmc-initramfs.py'))['parse_newc']
 
 # The parent's session scripts and logger, replaced or not needed here.
 DROP = {'init', 'etc/inittab', 'etc/passwd', 'etc/shells', 'bin/usb-auth',
