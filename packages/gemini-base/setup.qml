@@ -241,7 +241,7 @@ Rectangle {
                 Item { Layout.fillHeight: true }
                 Repeater {
                     model: [["Open an app", "Side key, or Ctrl+Alt+Space"], ["Terminal", "Ctrl+Alt+T"], ["Close a window", "Ctrl+Alt+Q"],
-                            ["Choose a Wi-Fi network", "Ctrl+Alt+N"], ["Type the symbols on the keys", "Fn"], ["Start Gemian instead", "Switch on without the side key"]]
+                            ["Choose a Wi-Fi network", "Ctrl+Alt+N"], ["Type the symbols on the keys", "Fn"], ...JSON.parse(setup.starts)]
                     Item {
                         required property var modelData
                         Layout.fillWidth: true; implicitHeight: 46

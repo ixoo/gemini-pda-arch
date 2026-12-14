@@ -1,9 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Writes the installed boot image to boot2, after an update of the gemini-boot package.
+# Writes the installed boot image to this system's boot partition, after an update of the
+# gemini-boot package. gemini-install wrote down which one it is.
 # usage: sudo gemini-boot
 # The kernel's modules come from the image, so a new kernel needs nothing else. To go back to
-# what boot2 held before this system, start Gemian and run: sudo ./gemini-install restore
+# what it held before this system, start Gemian and run: sudo ./gemini-install restore
 set -eu
 [ "$#" -eq 0 ] || { echo 'usage: sudo gemini-boot' >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo 'gemini-boot: run it with sudo' >&2; exit 2; }
@@ -11,5 +12,7 @@ capacity=$(cat /sys/class/power_supply/battery/capacity)
 [ "$capacity" -ge 30 ] || { echo "gemini-boot: the battery is at $capacity %; charge it to 30 % first" >&2; exit 1; }
 image=/usr/lib/gemini/boot2.img
 sum=$(sha256sum "$image")
-flash-boot2 "$image" "${sum%% *}"
-echo 'The new boot image is used from the next start with the side key.'
+target=boot2
+[ ! -r /etc/gemini/boot-partitions ] || read -r target _ </etc/gemini/boot-partitions
+flash-boot2 "$image" "${sum%% *}" "$target"
+echo 'The new boot image is used from the next start.'

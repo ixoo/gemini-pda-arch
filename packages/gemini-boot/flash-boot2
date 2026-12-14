@@ -1,15 +1,15 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # shellcheck shell=dash
-# Write a boot image to boot2. usage: flash-boot2 IMAGE SHA256
+# Write a boot image to boot2 or boot3. usage: flash-boot2 IMAGE SHA256 [boot2|boot3]
 # It runs in the station's RAM root, on the card's system and in gemini-install's Alpine
 # environment under Gemian, with busybox or the usual tools.
 # Refuses unless the image is exactly 16 MiB with that SHA-256, and exactly
-# one mmcblk0 partition is named boot2: matching sysfs and node numbers,
-# 16 MiB, writable (lifting a software read-only flag on boot2 alone),
+# one mmcblk0 partition has that name: matching sysfs and node numbers,
+# 16 MiB, writable (lifting a software read-only flag on it alone),
 # not mounted, not swap. Records the predecessor checksum,
 # skips an already matching partition, writes with fsync, drops the page
-# cache and requires a matching full readback. Selecting boot2 at the next
+# cache and requires a matching full readback. Selecting it at the next
 # boot stays a physical owner action.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 set -eu
@@ -17,9 +17,11 @@ SIZE=16777216
 log() { echo "flash-boot2: $*" | tee -a /run/flash-boot2.log >/dev/kmsg; }
 fail() { log "refused: $*"; echo "flash-boot2: refused: $*" >&2; exit 2; }
 
-[ "$#" -eq 2 ] || { echo "usage: flash-boot2 IMAGE SHA256" >&2; exit 2; }
+[ "$#" -eq 2 ] || [ "$#" -eq 3 ] || { echo "usage: flash-boot2 IMAGE SHA256 [boot2|boot3]" >&2; exit 2; }
 image=$1
 expected=$2
+name=${3:-boot2}
+case $name in boot2 | boot3) ;; *) fail "not boot2 or boot3" ;; esac
 case "$expected" in *[!0-9a-f]*|'') fail "malformed checksum" ;; esac
 [ "${#expected}" -eq 64 ] || fail "malformed checksum"
 [ -f "$image" ] && [ ! -L "$image" ] || fail "image is not a regular file"
@@ -31,12 +33,12 @@ count=0
 part=
 for uevent in /sys/class/block/mmcblk0p*/uevent; do
 	[ -f "$uevent" ] || continue
-	if grep -qx PARTNAME=boot2 "$uevent"; then
+	if grep -qx "PARTNAME=$name" "$uevent"; then
 		part=$(sed -n 's/^DEVNAME=//p' "$uevent")
 		count=$((count + 1))
 	fi
 done
-[ "$count" -eq 1 ] || fail "found $count partitions named boot2"
+[ "$count" -eq 1 ] || fail "found $count partitions named $name"
 sys=/sys/class/block/$part
 dev=/dev/$part
 [ -b "$dev" ] && [ ! -L "$dev" ] || fail "$dev is not a block device"
@@ -46,7 +48,7 @@ node=$(stat -c '%t:%T' "$dev")
 [ "$(($(cat "$sys/size") * 512))" -eq "$SIZE" ] || fail "$dev is not 16 MiB"
 # A persistent root's handover sets the eMMC and each of its partitions read-only
 # (experiments/2026-11-06-gemini-arch-root). The disk's flag also makes every
-# partition read-only, so for the write it is lifted along with boot2's own, and
+# partition read-only, so for the write it is lifted along with its own, and
 # both are set again whatever the outcome; every other partition keeps its own
 # flag. The hardware's own protection is never touched.
 disk=/dev/${part%p*}

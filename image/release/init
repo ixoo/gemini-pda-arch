@@ -91,7 +91,7 @@ elif [ "$count" -ne 1 ]; then
     say 'More than one Gemini system was found. Leave only one card in.'
 elif [ "$mode" != 0 ]; then
     status "card=refused boot-mode=${mode:-unknown}"
-    say 'This is not a normal start. Unplug the charger, power off and start again with the side key.'
+    say 'This is not a normal start. Unplug the charger, power off and start again with the same keys.'
 elif [ "$emmc" != read-only ]; then
     status card=refused emmc-writable
     say "The Gemini's own storage could not be made read-only."

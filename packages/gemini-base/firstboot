@@ -113,6 +113,6 @@ echo "Ctrl+Alt+I lists the rest, Ctrl+Alt+Backspace leaves the session, Ctrl+Alt
 echo "to a text console; with Shift, use the right Shift key;"
 echo "on a console, Alt+Left/Right or Ctrl+Alt+1 to 0 switch consoles."
 echo
-echo "Without the side key, the Gemini starts its own system, as before."
+"$apply" starts | sed 's/\t/: /'
 echo "Updates: sudo pacman -Syu, and after a new gemini-boot: sudo gemini-boot"
 read -r -p "Press Enter to start the desktop. " _

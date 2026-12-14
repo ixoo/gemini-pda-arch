@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # What the first start's answers do, for its pages (setup) and its text version (firstboot).
-# usage: setup-apply keyboard LAYOUT | keys | zone ZONE | country CC | user NAME <PASSWORD | finish NAME
+# usage: setup-apply keyboard LAYOUT | keys | zone ZONE | country CC | user NAME <PASSWORD | finish NAME | starts
 # Each step can be done again: an interrupted first start asks everything again.
 set -eu
 xkb=/usr/share/gemini/xkb
@@ -53,6 +53,21 @@ finish)
     systemctl set-default -q graphical.target
     touch /var/lib/gemini/firstboot-done
     sync
+    ;;
+starts)
+    # The keys for this system and for Gemian, from what gemini-install wrote down.
+    ours=boot2 gemian=boot
+    [ ! -r /etc/gemini/boot-partitions ] || read -r ours gemian </etc/gemini/boot-partitions
+    case $ours in
+    boot3) printf 'Start this system\tHold the side key and Esc\n' ;;
+    *) printf 'Start this system\tHold the side key, press Esc\n' ;;
+    esac
+    case $gemian in
+    boot) printf 'Start Gemian\tEsc, without the side key\n' ;;
+    boot2) printf 'Start Gemian\tHold the side key, press Esc\n' ;;
+    boot3) printf 'Start Gemian\tHold the side key and Esc\n' ;;
+    *) printf 'Start Gemian\tAs you did before\n' ;;
+    esac
     ;;
 *) echo "usage: see the top of $0" >&2; exit 2 ;;
 esac

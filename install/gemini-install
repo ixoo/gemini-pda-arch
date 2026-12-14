@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: MIT
 # shellcheck shell=dash
 # Puts the Gemini PDA's Arch Linux system on a microSD card, from Gemian on the Gemini itself.
-# usage: sudo ./gemini-install            make the card and write the boot image to boot2
-#        sudo ./gemini-install restore    put back what boot2 held before
+# usage: sudo ./gemini-install            make the card and write the boot image
+#        sudo ./gemini-install restore    put back what the boot partition held before
 #
-# What it changes: the microSD card, which it erases, and the boot2 partition, whose contents
-# it first saves in /var/lib/gemini-install on Gemian. Nothing else on the Gemini is written,
-# and a start without the side key is as before.
+# What it changes: the microSD card, which it erases, and one boot partition, boot2 or boot3 as
+# its user chooses, whose contents it first saves in /var/lib/gemini-install on Gemian. It never
+# writes the only copy of the Gemian that runs. Nothing else on the Gemini is written.
 #
 # Where things come from: Arch Linux ARM's own root archive and packages, checked with its
 # signing keys; this project's packages, from its GitHub release, checked with its own keys,
@@ -25,7 +25,7 @@ ARCH_KEY=68B3537F39A313B3E574D06777193F152BDBE6A6
 ROOT_TYPE=b921b045-1df0-41c3-af44-4c6f280d3fae
 PACKAGES='iwd iw wireless-regdb sudo gemini-base gemini-boot gnss-mt6797d'
 REPO=${GEMINI_REPO:-https://github.com/ixoo/gemini-pda-arch/releases/download/packages}
-SAVED=/var/lib/gemini-install/boot2-before.img
+SAVED=/var/lib/gemini-install
 
 die() { echo "gemini-install: $*" >&2; exit 1; }
 step() { printf '\n== %s\n' "$*"; }
@@ -40,10 +40,33 @@ partition() { # DISK NAME
 	[ -n "$found" ] && echo "$found"
 }
 sum() { sha256sum "$1" | cut -d' ' -f1; }
+number() { dd if="$1" bs=1 skip="$2" count=4 2>/dev/null | od -An -tu4 | tr -d ' '; }
+# What a boot partition holds: ours, running (the Gemian that runs now), other with its kernel,
+# none, or unknown. The name in the header marks our images; a kernel tells its version.
+holds() { # DEVICE
+	[ "$(dd if="$1" bs=8 count=1 2>/dev/null | tr -d '\0')" = 'ANDROID!' ] || { echo none; return; }
+	[ "$(dd if="$1" bs=1 skip=48 count=12 2>/dev/null | tr -d '\0')" != gemini-obs-P ] || { echo ours; return; }
+	version=$(dd if="$1" bs="$(number "$1" 36)" skip=1 2>/dev/null | head -c "$(number "$1" 8)" |
+		gzip -dc 2>/dev/null | grep -a -o -m 1 'Linux version [0-9][^#]*#.*' | head -n 1 | tr -d '\0')
+	case $version in
+	'') echo unknown ;;
+	"$(cat /proc/version)") echo running ;;
+	*) echo "other ${version#Linux version }" ;;
+	esac
+}
+keys() { # PARTITION
+	case $1 in
+	boot) echo 'without the side key' ;;
+	boot2) echo 'with the side key held' ;;
+	boot3) echo 'with the side key and Esc held' ;;
+	esac
+}
 
 # ---- Inside the Alpine folder: / is Alpine, /gemian is Gemian, /dev and /sys are the Gemini's.
 if [ "${1:-}" = --inside ]; then
 	card=$2
+	target=$3
+	gemian=$4
 	here=/installer
 	step 'Getting the tools'
 	apk add -q --no-progress curl openssl pacman gnupg gpgv sgdisk e2fsprogs e2fsprogs-extra libarchive-tools bash gcc musl-dev
@@ -130,6 +153,9 @@ C
 		die "this project's package list is not signed as it should be"
 	echo "$PACKAGES" >/card/var/lib/gemini/finish-packages
 	install -m 755 "$here/finish-root" /card/var/lib/gemini/finish-root
+	# Which boot partition is this system's, and which is Gemian's: for gemini-boot and the setup.
+	mkdir -p /card/etc/gemini
+	echo "$target $gemian" >/card/etc/gemini/boot-partitions
 
 	step "Copying this Gemini's firmware"
 	record=
@@ -140,24 +166,22 @@ C
 
 	step 'Writing the boot image'
 	bsdtar -xf /card/var/cache/pacman/pkg/gemini-boot-*-any.pkg.tar.xz -C /tmp usr/lib/gemini/boot2.img usr/bin/flash-boot2
-	boot2=$(partition mmcblk0 boot2) || die 'boot2 is gone'
-	# The image's own name, in its header, says whether it is one of ours.
-	if [ "$(dd if="$boot2" bs=1 skip=48 count=12 2>/dev/null)" = gemini-obs-P ]; then
-		echo 'boot2 already holds an image of this project; there is nothing to save.'
-	elif [ -e "/gemian$SAVED" ]; then
-		echo "A saved boot2 is already in $SAVED; it is kept."
+	dev=$(partition mmcblk0 "$target") || die "$target is gone"
+	saved=$SAVED/$target-before.img
+	if [ "$(holds "$dev")" = ours ]; then
+		echo "$target already holds an image of this project; there is nothing to save."
 	else
-		mkdir -p "/gemian${SAVED%/*}"
-		dd if="$boot2" of="/gemian$SAVED.new" bs=1048576 conv=fsync 2>/dev/null
-		[ "$(sum "$boot2")" = "$(sum "/gemian$SAVED.new")" ] || die 'boot2 could not be saved; it was not changed'
-		mv "/gemian$SAVED.new" "/gemian$SAVED"
-		echo "Saved what boot2 held in $SAVED."
+		mkdir -p "/gemian$SAVED"
+		dd if="$dev" of="/gemian$saved.new" bs=1048576 conv=fsync 2>/dev/null
+		[ "$(sum "$dev")" = "$(sum "/gemian$saved.new")" ] || die "$target could not be saved; it was not changed"
+		mv "/gemian$saved.new" "/gemian$saved"
+		echo "Saved what $target held in $saved."
 	fi
 	echo 'Finishing the card'
 	sync
 	umount /card
-	/tmp/usr/bin/flash-boot2 /tmp/usr/lib/gemini/boot2.img "$(sum /tmp/usr/lib/gemini/boot2.img)" ||
-		die "boot2 was not written. Don't start with the side key. Run: sudo ./gemini-install restore"
+	/tmp/usr/bin/flash-boot2 /tmp/usr/lib/gemini/boot2.img "$(sum /tmp/usr/lib/gemini/boot2.img)" "$target" ||
+		die "$target was not written. Don't start the Gemini $(keys "$target"). Run: sudo ./gemini-install restore"
 	exit 0
 fi
 
@@ -166,14 +190,22 @@ here=$(cd "$(dirname "$0")" && pwd)
 [ "$(id -u)" = 0 ] || die "run it with sudo: sudo $0"
 [ "$(uname -m)" = aarch64 ] && tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qi '^mediatek,mt6797$' ||
 	die 'this is not a Gemini PDA running Gemian'
-for name in boot2 nvdata linux; do
+for name in boot boot2 boot3 nvdata linux; do
 	partition mmcblk0 "$name" >/dev/null || die "this Gemini has no single partition named $name"
 done
 
 if [ "${1:-}" = restore ]; then
-	[ -f "$SAVED" ] || die "there is no saved boot2 in $SAVED"
-	"$here/flash-boot2" "$SAVED" "$(sum "$SAVED")"
-	echo 'boot2 is back as it was. You can take the card out.'
+	done=
+	for name in boot2 boot3; do
+		saved=$SAVED/$name-before.img
+		# What somebody else has written there since stays.
+		[ -f "$saved" ] && [ "$(holds "$(partition mmcblk0 "$name")")" = ours ] || continue
+		"$here/flash-boot2" "$saved" "$(sum "$saved")" "$name"
+		echo "$name is back as it was."
+		done=1
+	done
+	[ -n "$done" ] || die "there is nothing to put back: no boot partition with this system has a saved image in $SAVED"
+	echo 'You can take the card out.'
 	exit 0
 fi
 [ "$#" -eq 0 ] || die "usage: $0 [restore]"
@@ -189,8 +221,9 @@ your Gemini first. Don't rely on it for calls, alarms or anything important.
 
 It will:
   - ERASE the microSD card and put the new system on it;
-  - write the boot2 partition, after saving what it holds now.
-Your Gemian stays as it is, and starts as before without the side key.
+  - write one of the Gemini's boot partitions, boot2 or boot3 as you choose, after
+    saving what it holds now.
+Your Gemian itself stays as it is.
 
 You need about 1.5 GB of download, the charger connected, and half an hour.
 
@@ -201,6 +234,38 @@ read -r answer
 
 capacity=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)
 [ "$capacity" -ge 30 ] || die "the battery is at $capacity %. Charge it to 30 % first"
+
+# Which boot partition. The keys held while the Gemini starts choose one of the three.
+printf '\nThe Gemini has three boot partitions. The keys you hold when you switch it on\nchoose one. They hold now:\n\n'
+copies=
+for name in boot boot2 boot3; do
+	what=$(holds "$(partition mmcblk0 "$name")")
+	case $what in
+	running) copies="$copies $name"; text='the Gemian that runs now' ;;
+	ours) text='this project'"'"'s system' ;;
+	none) text='nothing that starts' ;;
+	unknown) text='something that this installer does not know' ;;
+	*) text=${what#other } && text="another system, Linux ${text%% *} of ${text##*PREEMPT }" ;;
+	esac
+	eval "$name=\${what%% *}"
+	printf '  %-6s %s\n         %s\n' "$name" "$(keys "$name")" "$text"
+done
+printf '\nWhere should the new system start from? It replaces what that partition holds.\nA start from boot3 has not been tried on a real Gemini yet; boot2 has.\nType boot2 or boot3: '
+read -r target
+case $target in boot2 | boot3) ;; *) die 'stopped; nothing was changed' ;; esac
+# Never the only copy of the Gemian that runs, also if that could not be found.
+gemian=
+for name in $copies; do
+	[ "$name" = "$target" ] || { gemian=$name; break; }
+done
+eval "what=\$$target"
+if [ -z "$gemian" ]; then
+	case $what in
+	running) die "$target holds the only copy of the Gemian that runs now. Start again and choose the other one; nothing was changed" ;;
+	unknown) die "$target may hold the Gemian that runs now. Start again and choose the other one; nothing was changed" ;;
+	esac
+	gemian=unknown
+fi
 
 card=
 for disk in /sys/block/mmcblk[1-9]; do
@@ -261,21 +326,31 @@ unshare --mount --propagation private sh -euc '
 		mount -t ext4 -o ro,noload "$2" "$root/nvdata" || true
 	fi
 	exec chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM="$TERM" \
-		GEMINI_REPO="$GEMINI_REPO" /bin/sh /installer/gemini-install --inside "/dev/$3"
-' sh "$work/root" "$nvdata" "$card"
+		GEMINI_REPO="$GEMINI_REPO" /bin/sh /installer/gemini-install --inside "/dev/$3" "$4" "$5"
+' sh "$work/root" "$nvdata" "$card" "$target" "$gemian"
 
-cat <<'TEXT'
+case $target in
+boot2) hold='hold the silver side key, then press Esc as well until the Gemini vibrates.
+     Let go of Esc, and keep the side key held until the screen shows something;' ;;
+boot3) hold='hold the silver side key and Esc together, and keep both held until the screen
+     shows something;' ;;
+esac
+case $gemian in
+unknown) back='To start Gemian: switch the Gemini on the way you did before.' ;;
+*) back="To start Gemian: switch the Gemini on $(keys "$gemian")." ;;
+esac
+cat <<TEXT
 
 Done. To start the new system:
   1. unplug the charger: with it, the Gemini starts again by itself, in a
      charging mode that cannot start the new system;
   2. power the Gemini off;
-  3. hold the silver side key, switch the Gemini on with Esc, and keep the side
-     key held until the screen shows something;
+  3. $hold
   4. connect the charger again. The first start installs the packages, which
      takes a few minutes, and then asks a few questions.
 
-Without the side key, Gemian starts as before.
+Use the same keys each time you want this system.
+$back
 To undo: start Gemian and run: sudo ./gemini-install restore
 Keep this folder for that.
 TEXT

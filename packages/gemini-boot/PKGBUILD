@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# The Gemini PDA's boot image for boot2 and what writes it. card/build-packages.sh puts
+# The Gemini PDA's boot image, for boot2 or boot3, and what writes it. card/build-packages.sh puts
 # boot2.img here first, from image/compose-station.py --public.
 # pkgver is the kernel's; pkgrel counts this project's images of it.
 pkgname=gemini-boot

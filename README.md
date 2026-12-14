@@ -22,7 +22,21 @@ You need:
 
 Everything happens on the Gemini; no computer is needed. The installer makes the card from Arch Linux
 ARM's own files, takes the Wi-Fi and other firmware from your own Gemian, and writes one partition of
-the Gemini's storage, `boot2`, after saving what it holds. Gemian stays as it is, and starts as before.
+the Gemini's storage, after saving what it holds: `boot2` or `boot3`, as you choose. Gemian itself stays
+as it is.
+
+**Which boot partition?** The Gemini has three, and the keys you hold when you switch it on choose one:
+
+| Partition | Keys | The new system can go there |
+| --- | --- | --- |
+| `boot` | Esc alone | No, not yet |
+| `boot2` | Hold the side key, press Esc until the Gemini vibrates, keep holding the side key | Yes |
+| `boot3` | Hold the side key and Esc together | Yes |
+
+A start from `boot3` has not been tried on a real Gemini yet; `boot2` has. The installer shows what each one
+holds now. Choose the one whose system you don't need: it is replaced, and
+`restore` puts it back. The installer never replaces the only copy of the Gemian that you run it from.
+
 
 1. Read the [safety rules](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/SAFETY.md) and
    back up your Gemini.
@@ -36,20 +50,25 @@ the Gemini's storage, `boot2`, after saving what it holds. Gemian stays as it is
    sudo ./gemini-install
    ```
 
-3. Read what it says, and answer its two questions. It downloads about 1.5 GB.
+3. Read what it says, and answer its questions: whether to go on, which boot partition, and whether to erase
+   the card. It downloads about 1.5 GB. At the end it says which keys start the new system, and which Gemian.
 4. Unplug the charger: with it, the Gemini starts again by itself, in a charging mode that cannot start
-   the new system. Power the Gemini off. Hold the silver side key, switch the Gemini on with Esc, and keep
-   the side key held until the screen shows something. Then connect the charger again.
+   the new system. Power the Gemini off, then start it with the keys of your choice:
+   - **`boot2`:** hold the silver side key, then press Esc as well until the Gemini vibrates. Let go of Esc, and
+     keep the side key held until the screen shows something.
+   - **`boot3`:** hold the silver side key and Esc together until the screen shows something.
+
+   Then connect the charger again. Use the same keys each time you want this system.
 5. The first start installs the packages, which takes a few minutes, then asks for your keyboard, your city, a
    user name and a password. Join your Wi-Fi from the bar once the desktop is up.
 
 If the power goes during the first start, start again the same way: it repeats the step. If it stops with an
 error twice, start Gemian and run the installer again.
 
-**To start Gemian**, switch the Gemini on without the side key.
+**To start Gemian**, use the keys that the installer named: without the side key, on most Geminis.
 
 **To undo it**, start Gemian and run `sudo ./gemini-install restore` in the same folder. It puts back
-what `boot2` held.
+what the boot partition held.
 
 **To update**, run `sudo pacman -Syu`. When that brings a new `gemini-boot`, run `sudo gemini-boot` to
 write the new boot image.
