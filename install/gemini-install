@@ -10,10 +10,11 @@
 # and a start without the side key is as before.
 #
 # Where things come from: Arch Linux ARM's own root archive and packages, checked with its
-# signing keys; this project's packages, from its GitHub release over HTTPS; the firmware and
-# the Wi-Fi record, from this Gemini's own Gemian. The tools it needs run in a temporary
-# Alpine Linux folder, as Gemian's are from 2017. Gemian's kernel is too old for Arch's
-# programs, so the packages are only downloaded here: the card installs them at its first start.
+# signing keys; this project's packages, from its GitHub release, checked with its own keys,
+# gemini.gpg and the post-quantum gemini-mldsa.pub; the firmware and the Wi-Fi record, from this
+# Gemini's own Gemian. The tools it needs run in a temporary Alpine Linux folder, as Gemian's
+# are from 2017. Gemian's kernel is too old for Arch's programs, so the packages are only
+# downloaded here: the card installs them at its first start.
 set -eu
 ALPINE=alpine-minirootfs-3.22.8-aarch64.tar.gz
 ALPINE_SHA256=36091efacd083c1cf5a8c837272530bff4fc72db1fbfdef559f52de0d890bca4
@@ -45,7 +46,7 @@ if [ "${1:-}" = --inside ]; then
 	card=$2
 	here=/installer
 	step 'Getting the tools'
-	apk add -q --no-progress curl pacman gnupg gpgv sgdisk e2fsprogs libarchive-tools bash
+	apk add -q --no-progress curl openssl pacman gnupg gpgv sgdisk e2fsprogs libarchive-tools bash
 
 	step 'Preparing the card'
 	sgdisk -Z "$card" >/dev/null 2>&1 || true
@@ -84,7 +85,8 @@ if [ "${1:-}" = --inside ]; then
 	# Ours come first, so that a patched package is kept over the plain one.
 	awk -v repo="$REPO" '$0 == "[core]" {
 		print "# The Gemini PDA project: packages for this device, and Arch ones with a patch."
-		print "# They are not signed; HTTPS is what protects them.\n[gemini]\nSigLevel = Never"
+		print "# They and their list are signed with the key in /usr/share/pacman/keyrings/gemini.gpg."
+		print "[gemini]\nSigLevel = Required"
 		print "Server = " repo "\n" } { print }' "$conf" >"$conf.new"
 	cat "$conf.new" >"$conf"
 	rm "$conf.new"
@@ -94,6 +96,8 @@ if [ "${1:-}" = --inside ]; then
 	pacman-key --gpgdir /tmp/keys --init >/dev/null 2>&1
 	pacman-key --gpgdir /tmp/keys --populate-from /card/usr/share/pacman/keyrings --populate archlinuxarm >/dev/null 2>&1 ||
 		die "Arch Linux ARM's keys could not be read"
+	pacman-key --gpgdir /tmp/keys --populate-from "$here" --populate gemini >/dev/null 2>&1 ||
+		die "this project's key could not be read"
 	mkdir -p /card/var/cache/pacman/pkg /card/var/lib/gemini
 	tries=0
 	# shellcheck disable=SC2086 # one word per package
@@ -104,6 +108,10 @@ if [ "${1:-}" = --inside ]; then
 		echo 'Trying again; what is already there is kept.'
 		sleep 5
 	done
+	# pacman compared the packages with their lists, and the lists with the Ed25519 key.
+	list=/card/var/lib/pacman/sync/gemini.db
+	[ -f "$list" ] && sh "$here/verify-list" "$list" "$here/gemini-mldsa.pub" ||
+		die "this project's package list is not signed as it should be"
 	echo "$PACKAGES" >/card/var/lib/gemini/finish-packages
 	install -m 755 "$here/finish-root" /card/var/lib/gemini/finish-root
 
@@ -216,7 +224,8 @@ fi
 mkdir "$work/root"
 tar -xzpf "$work/$ALPINE" -C "$work/root"
 mkdir "$work/root/installer" "$work/root/gemian" "$work/root/nvdata"
-cp "$here/gemini-install" "$here/finish-root" "$here/gemian-firmware" "$here/archlinuxarm.asc" "$work/root/installer/"
+cp "$here/gemini-install" "$here/finish-root" "$here/gemian-firmware" "$here/archlinuxarm.asc" \
+	"$here/gemini.gpg" "$here/gemini-trusted" "$here/gemini-mldsa.pub" "$here/verify-list" "$work/root/installer/"
 cp -L /etc/resolv.conf "$work/root/etc/resolv.conf"
 nvdata=$(partition mmcblk0 nvdata)
 export GEMINI_REPO="$REPO"

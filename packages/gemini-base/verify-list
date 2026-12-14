@@ -1,0 +1,23 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Checks the post-quantum signature of this project's package list.
+# usage: verify-list [LIST [KEY]]
+# pacman checks Ed25519 signatures, the best that GnuPG has. This second one, ML-DSA-87 from
+# OpenSSL, has to pass too. It is over the uncompressed list, which holds each package's SHA-256,
+# and sits in the gzip header's extra field (card/sign-release.sh), so it needs no network.
+# As a pacman hook it stops the transaction; gemini-install runs it before it uses a package.
+set -eu
+list=${1:-/var/lib/pacman/sync/gemini.db}
+key=${2:-/usr/share/gemini/gemini-mldsa.pub}
+# Without the list, pacman can install nothing from it.
+[ -e "$list" ] || exit 0
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# 10 bytes of gzip header, 2 of the field's length, 4 of its own header; then the signature.
+tail -c +17 "$list" | head -c 4627 >"$work/sig"
+if gzip -dc "$list" >"$work/list" 2>/dev/null &&
+	openssl pkeyutl -verify -pubin -inkey "$key" -rawin -in "$work/list" -sigfile "$work/sig" >/dev/null 2>&1; then
+	exit 0
+fi
+echo "The Gemini PDA package list has no valid post-quantum signature. Nothing was installed." >&2
+exit 1

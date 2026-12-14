@@ -3,7 +3,7 @@
 # Built by card/build-packages.sh, which stages the boot image's audio-start and display-start
 # here, so each file has one copy in the repository.
 pkgname=gemini-base
-pkgver=91
+pkgver=92
 pkgrel=1
 pkgdesc='Gemini PDA boot-time setup: modules, audio, display, Wi-Fi country, first boot, Umbriel and Noctalia session'
 arch=('aarch64')
@@ -19,7 +19,7 @@ _csver=1.216
 makedepends=('perl' 'kbd' 'xkeyboard-config' 'gcc' 'systemd-libs')
 # umbriel, noctalia, libplacebo, mpv, libva-v4l2-request-mt6797 and libcamera-mt6797 are built
 # from the directories beside this one; the rest comes from Arch Linux ARM.
-depends=('kmod' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbriel' 'noctalia' 'upower' 'alsa-ucm-conf' 'pipewire' 'wireplumber' 'pipewire-pulse' 'pipewire-alsa' 'mesa' 'foot' 'ttf-dejavu'
+depends=('kmod' 'openssl' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbriel' 'noctalia' 'upower' 'alsa-ucm-conf' 'pipewire' 'wireplumber' 'pipewire-pulse' 'pipewire-alsa' 'mesa' 'foot' 'ttf-dejavu'
          'cpupower'
          # Bluetooth: finish-root enables bluetooth.service with AutoEnable=false, so the
          # radio stays off until the owner turns it on.
@@ -46,6 +46,7 @@ backup=('etc/iwd/main.conf' 'etc/vconsole.conf' 'etc/geoclue/conf.d/95-gemini.co
         'etc/UPower/UPower.conf.d/50-gemini.conf' 'etc/mpv/mpv.conf')
 conflicts=('power-profiles-daemon' 'tuned-ppd')
 options=('!debug' '!strip')
+install=gemini-base.install
 source=(gemini-modules.service modules-load.conf gemini-audio.service audio-start
         display-start display-boot gemini-display.service wifi-start gemini-wifi.service
         tmpfiles.conf 50-gemini-usb0.network 50-gemini-wlan.network iwd-main.conf
@@ -60,11 +61,12 @@ source=(gemini-modules.service modules-load.conf gemini-audio.service audio-star
         cpus-dark gemini-sodi.service sudoers-cpus-dark lid-unplug lid-unplug.rules spm-sleep.conf
         cpu-profile power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
         power-profiles.dbus-policy vconsole-setup.service upower-order.conf gemini-big-cores.service
-        wifi-power-save wifi-power-save.rules qutebrowser qt-location.c
+        wifi-power-save wifi-power-save.rules qutebrowser qt-location.c gemini.gpg gemini-trusted
+        gemini-mldsa.pub verify-list gemini-verify-list.hook
         "gemini.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             '56baafdde43da9e3d66474f231a9bfd9d8d9fda40cd4c4af939ae1251db426cb'
@@ -78,6 +80,12 @@ build() {
 
 package() {
     local unit
+    # The key of this project's packages, for pacman-key --populate gemini.
+    install -Dm644 -t "$pkgdir/usr/share/pacman/keyrings" gemini.gpg gemini-trusted
+    # And its post-quantum key, which GnuPG has no use for, with the hook that checks it.
+    install -Dm644 -t "$pkgdir/usr/share/gemini" gemini-mldsa.pub
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" verify-list
+    install -Dm644 gemini-verify-list.hook "$pkgdir/usr/share/libalpm/hooks/05-gemini-verify-list.hook"
     for unit in gemini-modules.service gemini-audio.service gemini-display.service \
         gemini-wifi.service gemini-session@.service gemini-session-fallback@.service \
         gemini-firstboot.service; do

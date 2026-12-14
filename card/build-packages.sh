@@ -8,7 +8,7 @@
 #
 # OUTPUT_DIR/repo holds the packages with gemini.db and gemini.files, to publish as they are.
 # OUTPUT_DIR/sources holds each package's recipe with every source it used, for the licenses
-# that ask for them.
+# that ask for them. sign-release.sh signs the result.
 #
 # They are built by makepkg as nobody, in an Arch Linux ARM root in CACHE_DIR: the official
 # archive, checked with gpgv against install/archlinuxarm.asc, upgraded from its repositories.
@@ -117,7 +117,7 @@ done
 
 mkdir -p "$root/var/tmp/repo"
 mount --bind "$out/repo" "$root/var/tmp/repo"
-rm -f "$out"/repo/gemini.*
+rm -f "$out"/repo/gemini.* "$out"/repo/*.sig
 in_root sh -c 'cd /var/tmp/repo && repo-add -q gemini.db.tar.gz *.pkg.tar.*' >>"$log" 2>&1 || { tail -5 "$log" >&2; exit 1; }
 for kind in db files; do mv "$out/repo/gemini.$kind.tar.gz" "$out/repo/gemini.$kind.tmp"; rm -f "$out/repo/gemini.$kind"; mv "$out/repo/gemini.$kind.tmp" "$out/repo/gemini.$kind"; done
 (cd "$out" && sha256sum repo/* sources/* >SHA256SUMS)

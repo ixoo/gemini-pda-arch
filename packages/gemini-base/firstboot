@@ -49,8 +49,8 @@ while :; do
 done
 loadkeys -u "gemini-$layout" >/dev/null || echo "The console keymap did not load; it stays the Gemini US map."
 echo "KEYMAP=gemini-$layout" >/etc/vconsole.conf
-pacman-key --init >/dev/null && pacman-key --populate archlinuxarm >/dev/null ||
-    echo "pacman-key failed; run it again later: pacman-key --init; pacman-key --populate archlinuxarm"
+pacman-key --init >/dev/null && pacman-key --populate archlinuxarm gemini >/dev/null ||
+    echo "pacman-key failed; run it again later: pacman-key --init; pacman-key --populate archlinuxarm gemini"
 # Asks only while /etc/localtime is unset; the list of zones is paged.
 systemd-firstboot --prompt-timezone ||
     echo "No time zone set; set one later with: timedatectl set-timezone ZONE"

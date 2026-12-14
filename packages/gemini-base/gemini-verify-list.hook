@@ -1,0 +1,11 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = *
+
+[Action]
+Description = Checking the Gemini PDA package list's post-quantum signature...
+When = PreTransaction
+Exec = /usr/lib/gemini/verify-list
+AbortOnFail

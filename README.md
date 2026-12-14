@@ -30,7 +30,7 @@ the Gemini's storage, `boot2`, after saving what it holds. Gemian stays as it is
    [latest release](https://github.com/ixoo/gemini-pda-arch/releases):
 
    ```
-   curl -fLO https://github.com/ixoo/gemini-pda-arch/releases/download/v2-beta1/gemini-installer.tar.gz
+   curl -fLO https://github.com/ixoo/gemini-pda-arch/releases/download/v2.0.0/gemini-installer.tar.gz
    tar xf gemini-installer.tar.gz
    cd gemini-installer
    sudo ./gemini-install
@@ -53,8 +53,44 @@ what `boot2` held.
 **To update**, run `sudo pacman -Syu`. When that brings a new `gemini-boot`, run `sudo gemini-boot` to
 write the new boot image.
 
-The card has no known password and no SSH server running. The project's own packages come over HTTPS from
-this repository's releases and are not signed.
+The card has no known password and no SSH server running.
+
+### Signatures
+
+The installer and this project's package list, which holds the SHA-256 of every package, are signed twice,
+and both signatures have to be right:
+
+| Key | Checked by | Fingerprint |
+| --- | --- | --- |
+| [Ed25519](packages/gemini-base/gemini.gpg) | `gpg` and `pacman`, which also want it on each package | `6E15 F2F8 8A6F 92C3 DA4F  FFD4 044B 6640 31D7 E6C8` |
+| [ML-DSA-87](packages/gemini-base/gemini-mldsa.pub), a post-quantum signature (FIPS 204) | OpenSSL 3.5 or later, through [verify-list](packages/gemini-base/verify-list) | SHA-256 of the key in DER form: `c21e23a9 5d2ea8ba de1d6607 e33f5707 bf23f6d9 ab38c120 9902fd5b 1e71f43a` |
+
+There are two because `pacman` uses GnuPG, whose version in Arch has no post-quantum signatures. The
+installer checks both before it uses a package, and stops if one is missing or wrong. The installed system has
+both keys: `pacman` checks the first at every update, and a pacman hook the second, before anything is installed.
+
+This covers what this project makes. Most of the system comes from Arch Linux ARM, and its packages, like the
+few tools taken from Alpine Linux, have conventional signatures only.
+
+To check the installer itself before you run it, get its signature and the key, and compare the fingerprint
+that `gpg` shows with the one above. `gpg` also warns that it doesn't know whose key it is.
+
+```
+curl -fLO https://github.com/ixoo/gemini-pda-arch/releases/download/v2.0.0/gemini-installer.tar.gz.sig
+curl -fLO https://raw.githubusercontent.com/ixoo/gemini-pda-arch/main/packages/gemini-base/gemini.gpg
+gpg --import gemini.gpg
+gpg --verify gemini-installer.tar.gz.sig
+```
+
+The post-quantum one needs a newer OpenSSL than Gemian's, so check it on a computer, with
+`gemini-installer.tar.gz.mldsa` from the same release and `gemini-mldsa.pub` from this repository:
+
+```
+openssl pkeyutl -verify -pubin -inkey gemini-mldsa.pub -rawin \
+    -in gemini-installer.tar.gz -sigfile gemini-installer.tar.gz.mldsa
+```
+
+A card made by `v2-beta1` starts to check signatures with its next `sudo pacman -Syu`.
 
 ## What is here
 
@@ -62,13 +98,13 @@ this repository's releases and are not signed.
 | --- | --- |
 | [install/](install) | What runs on the Gemini: the installer, the first start's package step, and the copy of the firmware from Gemian |
 | [packages/](packages) | Arch recipes: `gemini-base` (setup, power, desktop defaults), `gemini-boot` (the boot image and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv |
-| [card/](card) | Builds the packages and the pacman repository; also a script that takes the firmware from Planet Computers' own download |
+| [card/](card) | Builds, signs and publishes the packages and the pacman repository; also a script that takes the firmware from Planet Computers' own download |
 | [image/](image) | Builds the boot image: a kernel, a device tree and a small system in memory that starts the card |
 | [image/release/](image/release) | The public version of that small system, from Alpine Linux packages |
 
 ## Build it
 
-All of it needs an arm64 Linux host, apart from step 2.
+All of it needs an arm64 Linux host, apart from steps 2 and 5.
 
 1. `image/release/build-parent.sh WORKDIR` makes the base of the small system and its tools.
 2. `image/compose-station.py --public PACKAGE PARENT TOOLS OUTPUT` makes the boot image. `PACKAGE` is a
@@ -77,6 +113,14 @@ All of it needs an arm64 Linux host, apart from step 2.
 3. `sudo card/build-packages.sh CACHE BOOT2_IMAGE OUTPUT` builds every package, with the boot image in
    `gemini-boot`. `OUTPUT/repo` is the pacman repository and `OUTPUT/sources` holds the sources of what is
    in it.
+4. `cat KEY.asc KEY.pem | card/sign-release.sh OUTPUT` packs the installer and signs it, the packages and
+   their list, with the Ed25519 and the ML-DSA key. They come in on standard input, are held in memory only,
+   and never reach a build.
+5. `card/publish-packages.sh OUTPUT` sends what changed to the `packages` release, where updates come from.
+   The installer in `OUTPUT/installer` goes to a release of its own.
+
+The secret keys are the maintainer's and are in no repository. With your own, replace `gemini.gpg`,
+`gemini-trusted` and `gemini-mldsa.pub` in `packages/gemini-base` before step 3.
 
 To try a build before it is published, serve `OUTPUT/repo` over HTTP and give its address to the
 installer: `sudo GEMINI_REPO=http://... ./gemini-install`.
