@@ -10,6 +10,27 @@ index 5c14bb5..a8fa3c1 100644
  		PISP1 = 3,
  		PISP2 = 4,
  	};
+diff --git a/include/libcamera/internal/software_isp/debayer_params.h b/include/libcamera/internal/software_isp/debayer_params.h
+index 6772b43..47f5bcf 100644
+--- a/include/libcamera/internal/software_isp/debayer_params.h
++++ b/include/libcamera/internal/software_isp/debayer_params.h
+@@ -23,8 +23,16 @@ struct DebayerParams {
+ 						 0.0, 0.0, 1.0 } };
+ 	RGB<float> blackLevel = RGB<float>({ 0.0, 0.0, 0.0 });
+ 	float gamma = 1.0;
++	/* Darkens levels around and below this one, 0 to leave them. */
++	float toe = 0.0;
+ 	float contrastExp = 1.0;
+ 	RGB<float> gains = RGB<float>({ 1.0, 1.0, 1.0 });
++	/*
++	 * Lens shading: gain 1 + a * u + b * u^2 for each channel, with u the
++	 * squared distance from the centre, 1 at the left and right edges.
++	 */
++	RGB<float> shadingA = RGB<float>({ 0.0, 0.0, 0.0 });
++	RGB<float> shadingB = RGB<float>({ 0.0, 0.0, 0.0 });
+ };
+ 
+ } /* namespace libcamera */
 diff --git a/include/linux/drm_fourcc.h b/include/linux/drm_fourcc.h
 index 8e2a6ab..2621169 100644
 --- a/include/linux/drm_fourcc.h
@@ -65,6 +86,57 @@ index 9457d62..0999b3d 100644
  class CameraSensorHelperImx219 : public CameraSensorHelper
  {
  public:
+diff --git a/src/ipa/simple/algorithms/adjust.cpp b/src/ipa/simple/algorithms/adjust.cpp
+index 8bf39c4..bb3c65e 100644
+--- a/src/ipa/simple/algorithms/adjust.cpp
++++ b/src/ipa/simple/algorithms/adjust.cpp
+@@ -24,10 +24,13 @@ constexpr float kDefaultSaturation = 1.0f;
+ 
+ LOG_DEFINE_CATEGORY(IPASoftAdjust)
+ 
+-int Adjust::init(IPAContext &context, [[maybe_unused]] const ValueNode &tuningData)
++int Adjust::init(IPAContext &context, const ValueNode &tuningData)
+ {
++	defaultGamma_ = tuningData["gamma"].get<float>(kDefaultGamma);
++	toe_ = tuningData["toe"].get<float>(0);
++
+ 	context.ctrlMap[&controls::Gamma] =
+-		ControlInfo(0.1f, 10.0f, kDefaultGamma);
++		ControlInfo(0.1f, 10.0f, defaultGamma_);
+ 	context.ctrlMap[&controls::Contrast] =
+ 		ControlInfo(0.0f, 2.0f, kDefaultContrast);
+ 	if (context.ccmEnabled)
+@@ -39,7 +42,7 @@ int Adjust::init(IPAContext &context, [[maybe_unused]] const ValueNode &tuningDa
+ int Adjust::configure(IPAContext &context,
+ 		      [[maybe_unused]] const IPAConfigInfo &configInfo)
+ {
+-	context.activeState.knobs.gamma = kDefaultGamma;
++	context.activeState.knobs.gamma = defaultGamma_;
+ 	context.activeState.knobs.contrast = std::optional<float>();
+ 	context.activeState.knobs.saturation = std::optional<float>();
+ 
+@@ -107,6 +110,7 @@ void Adjust::prepare(IPAContext &context,
+ 	}
+ 
+ 	params->gamma = 1.0 / context.activeState.knobs.gamma;
++	params->toe = toe_;
+ 	const float contrast = context.activeState.knobs.contrast.value_or(kDefaultContrast);
+ 	params->contrastExp = tan(std::clamp(contrast * M_PI_4, 0.0, M_PI_2 - 0.00001));
+ }
+diff --git a/src/ipa/simple/algorithms/adjust.h b/src/ipa/simple/algorithms/adjust.h
+index 49c1f26..0b91342 100644
+--- a/src/ipa/simple/algorithms/adjust.h
++++ b/src/ipa/simple/algorithms/adjust.h
+@@ -42,6 +42,9 @@ public:
+ 		     ControlList &metadata) override;
+ 
+ private:
++	float defaultGamma_ = kDefaultGamma;
++	float toe_ = 0;
++
+ 	void applySaturation(Matrix<float, 3, 3> &ccm, float saturation);
+ };
+ 
 diff --git a/src/ipa/simple/algorithms/agc.cpp b/src/ipa/simple/algorithms/agc.cpp
 index a13a755..b8b69d7 100644
 --- a/src/ipa/simple/algorithms/agc.cpp
@@ -116,7 +188,7 @@ index 112d9f5..7d5c663 100644
  
  } /* namespace ipa::soft::algorithms */
 diff --git a/src/ipa/simple/algorithms/awb.cpp b/src/ipa/simple/algorithms/awb.cpp
-index 05155c8..7dde2d5 100644
+index 05155c8..d206e6f 100644
 --- a/src/ipa/simple/algorithms/awb.cpp
 +++ b/src/ipa/simple/algorithms/awb.cpp
 @@ -7,6 +7,7 @@
@@ -142,17 +214,20 @@ index 05155c8..7dde2d5 100644
  int Awb::configure(IPAContext &context,
  		   [[maybe_unused]] const IPAConfigInfo &configInfo)
  {
-@@ -84,6 +93,15 @@ void Awb::process(IPAContext &context,
+@@ -84,6 +93,18 @@ void Awb::process(IPAContext &context,
  		sum.b() <= sum.g() / 4 ? 4.0f : static_cast<float>(sum.g()) / sum.b(),
  	} };
  
 +	/*
-+	 * A picture's average is rarely grey: a face turns it blue. Go halfway
-+	 * to the measured neutral gains, which still follows the light's colour.
++	 * A picture's average is rarely grey: a face turns it blue. From the
++	 * measured neutral gains, go half of the way towards it, and only from
++	 * warm to cold: lamps and daylight differ little from green to magenta.
 +	 */
 +	if (neutralR_ > 0 && neutralB_ > 0) {
-+		gains.r() = std::sqrt(gains.r() * neutralR_);
-+		gains.b() = std::sqrt(gains.b() * neutralB_);
++		const float warm = std::sqrt((gains.b() / neutralB_) / (gains.r() / neutralR_));
++
++		gains.r() = neutralR_ / std::sqrt(warm);
++		gains.b() = neutralB_ * std::sqrt(warm);
 +	}
 +
  	RGB<double> rgbGains{ { 1 / gains.r(), 1 / gains.g(), 1 / gains.b() } };
@@ -182,12 +257,76 @@ index ad993f3..5e28faa 100644
  };
  
  } /* namespace ipa::soft::algorithms */
+diff --git a/src/ipa/simple/algorithms/lsc.cpp b/src/ipa/simple/algorithms/lsc.cpp
+new file mode 100644
+index 0000000..5e7fc2f
+--- /dev/null
++++ b/src/ipa/simple/algorithms/lsc.cpp
+@@ -0,0 +1,48 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * Lens shading correction, for input in the MTISP packing only
++ */
++
++#include "algorithm.h"
++
++#include "simple/ipa_context.h"
++
++namespace libcamera {
++
++namespace ipa::soft::algorithms {
++
++class LensShading : public Algorithm
++{
++public:
++	int init([[maybe_unused]] IPAContext &context, const ValueNode &tuningData) override
++	{
++		/* Two coefficients a channel, see DebayerParams. */
++		const char *names[] = { "red", "green", "blue" };
++
++		for (unsigned int i = 0; i < 3; i++) {
++			a_[i] = tuningData[names[i]][0].get<float>(0);
++			b_[i] = tuningData[names[i]][1].get<float>(0);
++		}
++
++		return 0;
++	}
++
++	void prepare([[maybe_unused]] IPAContext &context,
++		     [[maybe_unused]] const uint32_t frame,
++		     [[maybe_unused]] IPAFrameContext &frameContext,
++		     DebayerParams *params) override
++	{
++		params->shadingA = a_;
++		params->shadingB = b_;
++	}
++
++private:
++	RGB<float> a_{ { 0, 0, 0 } };
++	RGB<float> b_{ { 0, 0, 0 } };
++};
++
++REGISTER_IPA_ALGORITHM(LensShading, "LensShading")
++
++} /* namespace ipa::soft::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/simple/algorithms/meson.build b/src/ipa/simple/algorithms/meson.build
+index 73c6372..c9f6e55 100644
+--- a/src/ipa/simple/algorithms/meson.build
++++ b/src/ipa/simple/algorithms/meson.build
+@@ -6,4 +6,5 @@ soft_simple_ipa_algorithms = files([
+     'agc.cpp',
+     'blc.cpp',
+     'ccm.cpp',
++    'lsc.cpp',
+ ])
 diff --git a/src/ipa/simple/data/hi556.yaml b/src/ipa/simple/data/hi556.yaml
 new file mode 100644
-index 0000000..e9b660e
+index 0000000..d4c16aa
 --- /dev/null
 +++ b/src/ipa/simple/data/hi556.yaml
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,32 @@
 +# SPDX-License-Identifier: CC0-1.0
 +%YAML 1.1
 +---
@@ -197,6 +336,12 @@ index 0000000..e9b660e
 +version: 1
 +algorithms:
 +  - BlackLevel:
++  # Measured through white paper, the camera turned half round for the second reading. All of
++  # the colour shift is corrected, and half of the darkening, in stops, to keep noise down.
++  - LensShading:
++      red: [ 1.023, -0.194 ]
++      green: [ 0.640, -0.043 ]
++      blue: [ 0.552, -0.030 ]
 +  - Awb:
 +      neutralRed: 1.58
 +      neutralBlue: 1.64
@@ -206,10 +351,13 @@ index 0000000..e9b660e
 +          ccm: [  1.4194, -0.4855,  0.0661,
 +                 -0.3229,  1.5130, -0.1901,
 +                 -0.0165, -0.5706,  1.5871 ]
++  # Deep shadows and bright middle tones; a plain 2.2 left a haze over dark areas.
 +  - Adjust:
++      gamma: 3.9
++      toe: 0.07
 +  - Agc:
 +      # The default, 2.5, is half of full scale before gamma: faces came out white.
-+      exposureTarget: 1.7
++      exposureTarget: 1.5
 +...
 diff --git a/src/ipa/simple/data/meson.build b/src/ipa/simple/data/meson.build
 index 92795ee..8548339 100644
@@ -309,22 +457,49 @@ index e26f438..018b132 100644
  	{ "mxc-isi", {}, false },
  	{ "qcom-camss", {}, true },
 diff --git a/src/libcamera/software_isp/debayer.h b/src/libcamera/software_isp/debayer.h
-index 28f1b85..255a9b0 100644
+index 28f1b85..773042b 100644
 --- a/src/libcamera/software_isp/debayer.h
 +++ b/src/libcamera/software_isp/debayer.h
-@@ -62,6 +62,7 @@ public:
+@@ -62,6 +62,10 @@ public:
  	Signal<FrameBuffer *> outputBufferReady;
  
  	struct DebayerInputConfig {
 +		bool mtisp = false;
++		/* Where red is in the 2x2 pattern. */
++		unsigned int redX = 0;
++		unsigned int redY = 0;
  		Size patternSize;
  		unsigned int bpp;
  		unsigned int stride;
 diff --git a/src/libcamera/software_isp/debayer_cpu.cpp b/src/libcamera/software_isp/debayer_cpu.cpp
-index 49382b4..a601641 100644
+index 49382b4..70bf18c 100644
 --- a/src/libcamera/software_isp/debayer_cpu.cpp
 +++ b/src/libcamera/software_isp/debayer_cpu.cpp
-@@ -450,12 +450,14 @@ int DebayerCpu::getInputConfig(PixelFormat inputFormat, DebayerInputConfig &conf
+@@ -12,6 +12,7 @@
+ #include "debayer_cpu.h"
+ 
+ #include <algorithm>
++#include <arm_neon.h>
+ #include <stdlib.h>
+ #include <sys/ioctl.h>
+ #include <utility>
+@@ -48,6 +49,7 @@ private:
+ 	void setupInputMemcpy(const uint8_t *linePointers[]);
+ 	void shiftLinePointers(const uint8_t *linePointers[], const uint8_t *src);
+ 	void memcpyNextLine(const uint8_t *linePointers[]);
++	void copyMtispLine(uint8_t *line, const uint8_t *src);
+ 	void process2(uint32_t frame, const uint8_t *src, uint8_t *dst);
+ 	void process4(uint32_t frame, const uint8_t *src, uint8_t *dst);
+ 
+@@ -63,6 +65,7 @@ private:
+ 	unsigned int lineBufferIndex_;
+ 	std::vector<uint8_t> lineBuffers_[kMaxLineBuffers];
+ 	bool enableInputMemcpy_;
++	const uint8_t *frameStart_;
+ };
+ 
+ /**
+@@ -450,12 +453,18 @@ int DebayerCpu::getInputConfig(PixelFormat inputFormat, DebayerInputConfig &conf
  	}
  
  	if (bayerFormat.bitDepth == 10 &&
@@ -337,10 +512,14 @@ index 49382b4..a601641 100644
  		config.patternSize.height = 2;
  		config.outputFormats = outputFormats;
 +		config.mtisp = bayerFormat.packing == BayerFormat::Packing::MTISP;
++		config.redX = bayerFormat.order == BayerFormat::BGGR ||
++			      bayerFormat.order == BayerFormat::GRBG;
++		config.redY = bayerFormat.order == BayerFormat::BGGR ||
++			      bayerFormat.order == BayerFormat::GBRG;
  		return 0;
  	}
  
-@@ -596,8 +598,10 @@ int DebayerCpu::setDebayerFunctions(PixelFormat inputFormat,
+@@ -596,8 +605,10 @@ int DebayerCpu::setDebayerFunctions(PixelFormat inputFormat,
  		return 0;
  	}
  
@@ -352,7 +531,7 @@ index 49382b4..a601641 100644
  		switch (bayerFormat.order) {
  		case BayerFormat::BGGR:
  			SET_DEBAYER_METHODS(debayer10P_BGBG_BGR888, debayer10P_GRGR_BGR888)
-@@ -743,6 +747,10 @@ void DebayerCpuThread::configure(unsigned int yStart, unsigned int yEnd)
+@@ -743,9 +754,14 @@ void DebayerCpuThread::configure(unsigned int yStart, unsigned int yEnd)
  	lineBufferLength_ = debayer_->window_.width * inputConfig.bpp / 8 +
  			    2 * lineBufferPadding_;
  
@@ -362,48 +541,145 @@ index 49382b4..a601641 100644
 +
  	if (enableInputMemcpy_) {
  		for (unsigned int i = 0; i <= inputConfig.patternSize.height; i++)
- 			lineBuffers_[i].resize(lineBufferLength_);
-@@ -787,6 +795,22 @@ DebayerCpu::strideAndFrameSize(const PixelFormat &outputFormat, const Size &size
+-			lineBuffers_[i].resize(lineBufferLength_);
++			/* copyMtispLine() reads and writes a little past the end. */
++			lineBuffers_[i].resize(lineBufferLength_ + 16);
+ 	}
+ }
+ 
+@@ -787,6 +803,72 @@ DebayerCpu::strideAndFrameSize(const PixelFormat &outputFormat, const Size &size
  	return std::make_tuple(stride, stride * size.height);
  }
  
-+/* From 4 pixels in 5 bytes least significant bit first, to the same in CSI-2 packing. */
-+static void mtispLineToCsi2(uint8_t *line, size_t length)
++/*
++ * Copy a line of 4 pixels in 5 bytes, least significant bit first, to CSI-2
++ * packing, and correct the lens shading on the way. The low bits, which neither
++ * the debayering nor the statistics read, are left at 0. 64-bit Arm only.
++ */
++void DebayerCpuThread::copyMtispLine(uint8_t *line, const uint8_t *src)
 +{
-+	for (size_t i = 0; i + 5 <= length; i += 5, line += 5) {
-+		uint64_t v = 0;
++	/* Two bytes for each of 8 pixels, how far to shift them, and 5 bytes for 4 pixels. */
++	static const uint8_t kIn[16] = { 0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 6, 7, 7, 8, 8, 9 };
++	static const int16_t kShift[8] = { 0, -2, -4, -6, 0, -2, -4, -6 };
++	static const uint8_t kOut[16] = { 0, 1, 2, 3, 255, 4, 5, 6, 7, 255,
++					  255, 255, 255, 255, 255, 255 };
 +
-+		memcpy(&v, line, 5);
-+		line[0] = v >> 2;
-+		line[1] = v >> 12;
-+		line[2] = v >> 22;
-+		line[3] = v >> 32;
-+		line[4] = (v & 3) | ((v >> 10) & 3) << 2 | ((v >> 20) & 3) << 4 |
-+			  ((v >> 30) & 3) << 6;
++	const Debayer::DebayerInputConfig &config = debayer_->inputConfig_;
++	const DebayerParams &params = debayer_->params_;
++	const Rectangle &window = debayer_->window_;
++	const int y = (src - frameStart_) / static_cast<int>(config.stride);
++	const float halfWidth = config.stride * 8 / config.bpp / 2;
++	const float scale = 1 / (halfWidth * halfWidth);
++	const float dy = y - (window.y + window.height / 2.0f);
++	float a[2], b[2];
++
++	for (unsigned int i = 0; i < 2; i++) {
++		const bool redColumn = i == config.redX;
++		const bool redLine = static_cast<unsigned int>(y & 1) == config.redY;
++		const unsigned int channel = redColumn != redLine ? 1 : (redLine ? 0 : 2);
++
++		a[i] = params.shadingA[channel];
++		b[i] = params.shadingB[channel];
++	}
++
++	const uint8x16_t in = vld1q_u8(kIn);
++	const uint8x16_t out = vld1q_u8(kOut);
++	const int16x8_t shift = vld1q_s16(kShift);
++	const uint16x8_t mask = vdupq_n_u16(1023);
++	const int16x8_t black = vdupq_n_s16(std::lround(params.blackLevel.g() * 255) * 4);
++
++	/* The camera's memory is slow to read in small pieces. */
++	memcpy(line, src, lineBufferLength_);
++
++	/* 8 pixels at a time; the line starts 4 pixels before the window. */
++	float dx = -(window.width / 2.0f);
++
++	for (size_t i = 0; i < lineBufferLength_; i += 10, line += 10, dx += 8) {
++		const float u = (dx * dx + dy * dy) * scale;
++		/* Gains below 4, with 13 fractional bits. */
++		const uint16_t gain0 = (1 + u * (a[0] + u * b[0])) * 8192;
++		const uint16_t gain1 = (1 + u * (a[1] + u * b[1])) * 8192;
++		const int16x8_t gain = vreinterpretq_s16_u32(
++			vdupq_n_u32(gain0 | static_cast<uint32_t>(gain1) << 16));
++
++		int16x8_t v = vreinterpretq_s16_u16(vandq_u16(
++			vshlq_u16(vreinterpretq_u16_u8(vqtbl1q_u8(vld1q_u8(line), in)), shift),
++			mask));
++		v = vshlq_n_s16(vsubq_s16(v, black), 2);
++		v = vaddq_s16(vqdmulhq_s16(v, gain), black);
++
++		const uint8x8_t high = vqshrun_n_s16(v, 2);
++		const uint8x16_t packed = vqtbl1q_u8(vcombine_u8(high, high), out);
++
++		vst1_u8(line, vget_low_u8(packed));
++		vst1q_lane_u16(reinterpret_cast<uint16_t *>(line + 8),
++			       vreinterpretq_u16_u8(packed), 4);
 +	}
 +}
 +
  void DebayerCpuThread::setupInputMemcpy(const uint8_t *linePointers[])
  {
  	const unsigned int patternHeight = debayer_->inputConfig_.patternSize.height;
-@@ -798,6 +822,8 @@ void DebayerCpuThread::setupInputMemcpy(const uint8_t *linePointers[])
- 		memcpy(lineBuffers_[i].data(),
- 		       linePointers[i + 1] - lineBufferPadding_,
- 		       lineBufferLength_);
+@@ -795,9 +877,13 @@ void DebayerCpuThread::setupInputMemcpy(const uint8_t *linePointers[])
+ 		return;
+ 
+ 	for (unsigned int i = 0; i < patternHeight; i++) {
+-		memcpy(lineBuffers_[i].data(),
+-		       linePointers[i + 1] - lineBufferPadding_,
+-		       lineBufferLength_);
 +		if (debayer_->inputConfig_.mtisp)
-+			mtispLineToCsi2(lineBuffers_[i].data(), lineBufferLength_);
++			copyMtispLine(lineBuffers_[i].data(),
++				      linePointers[i + 1] - lineBufferPadding_);
++		else
++			memcpy(lineBuffers_[i].data(),
++			       linePointers[i + 1] - lineBufferPadding_,
++			       lineBufferLength_);
  		linePointers[i + 1] = lineBuffers_[i].data() + lineBufferPadding_;
  	}
  
-@@ -826,6 +852,8 @@ void DebayerCpuThread::memcpyNextLine(const uint8_t *linePointers[])
- 	memcpy(lineBuffers_[lineBufferIndex_].data(),
- 	       linePointers[patternHeight] - lineBufferPadding_,
- 	       lineBufferLength_);
+@@ -823,9 +909,13 @@ void DebayerCpuThread::memcpyNextLine(const uint8_t *linePointers[])
+ 	if (!enableInputMemcpy_)
+ 		return;
+ 
+-	memcpy(lineBuffers_[lineBufferIndex_].data(),
+-	       linePointers[patternHeight] - lineBufferPadding_,
+-	       lineBufferLength_);
 +	if (debayer_->inputConfig_.mtisp)
-+		mtispLineToCsi2(lineBuffers_[lineBufferIndex_].data(), lineBufferLength_);
++		copyMtispLine(lineBuffers_[lineBufferIndex_].data(),
++			      linePointers[patternHeight] - lineBufferPadding_);
++	else
++		memcpy(lineBuffers_[lineBufferIndex_].data(),
++		       linePointers[patternHeight] - lineBufferPadding_,
++		       lineBufferLength_);
  	linePointers[patternHeight] = lineBuffers_[lineBufferIndex_].data() + lineBufferPadding_;
  
  	lineBufferIndex_ = (lineBufferIndex_ + 1) % (patternHeight + 1);
+@@ -841,6 +931,7 @@ void DebayerCpuThread::process(uint32_t frame, const uint8_t *src, uint8_t *dst)
+ {
+ 	Rectangle &window = debayer_->window_;
+ 
++	frameStart_ = src;
+ 	/* Adjust src to top left corner of the window */
+ 	src += (window.y + yStart_) * debayer_->inputConfig_.stride +
+ 	       window.x * debayer_->inputConfig_.bpp / 8;
+@@ -991,7 +1082,8 @@ void DebayerCpu::updateGammaTable(const DebayerParams &params)
+ 			normalized = 0.5 * std::pow(normalized / 0.5, contrastExp);
+ 		else
+ 			normalized = 1.0 - 0.5 * std::pow((1.0 - normalized) / 0.5, contrastExp);
+-		value = UINT8_MAX * std::pow(normalized, gamma);
++		value = UINT8_MAX * std::pow(normalized, gamma) *
++			(params.toe > 0 ? (1 + params.toe) * normalized / (normalized + params.toe) : 1);
+ 	}
+ }
+ 
+@@ -999,6 +1091,7 @@ void DebayerCpu::updateLookupTables(const DebayerParams &params)
+ {
+ 	const bool gammaUpdateNeeded =
+ 		params.gamma != params_.gamma ||
++		params.toe != params_.toe ||
+ 		params.blackLevel != params_.blackLevel ||
+ 		params.contrastExp != params_.contrastExp;
+ 	if (gammaUpdateNeeded)
 diff --git a/src/libcamera/software_isp/swstats_cpu.cpp b/src/libcamera/software_isp/swstats_cpu.cpp
 index 7fb77ce..02b7b93 100644
 --- a/src/libcamera/software_isp/swstats_cpu.cpp

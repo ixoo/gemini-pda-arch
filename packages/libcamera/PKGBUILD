@@ -2,12 +2,12 @@
 # libcamera 0.7.2, from Arch's recipe (packaging/packages/libcamera), cut to what the Gemini's
 # camera needs, with mt6797.patch: the simple pipeline takes the mt6797-seninf driver, and the
 # processor's image conversion takes MediaTek's 10-bit packing, and the sensor has its measured
-# black level, colour matrix and neutral white balance. qutebrowser reaches the camera
+# black level, lens shading, colour matrix and neutral white balance. qutebrowser reaches the camera
 # through its V4L2 shim (packages/gemini-base/qutebrowser). It has its own name so that a system
 # update does not put Arch's back.
 pkgname=libcamera-mt6797
 pkgver=0.7.2
-pkgrel=4
+pkgrel=7
 _commit=191e202178f02430b5942397c70d215cdd2056fa
 pkgdesc='Camera support library, with the Gemini PDA camera'
 arch=('aarch64')
