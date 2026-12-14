@@ -46,7 +46,19 @@ if [ "${1:-}" = --inside ]; then
 	card=$2
 	here=/installer
 	step 'Getting the tools'
-	apk add -q --no-progress curl openssl pacman gnupg gpgv sgdisk e2fsprogs libarchive-tools bash
+	apk add -q --no-progress curl openssl pacman gnupg gpgv sgdisk e2fsprogs libarchive-tools bash gcc musl-dev
+	# pacman looks at each file it checks with a call that Gemian's kernel lacks, and Alpine's
+	# C library has no substitute: every signature would count as missing. This uses the older
+	# call. The flag it leaves out only matters for links, and there are none here.
+	cat >/tmp/access.c <<'C'
+#include <sys/syscall.h>
+#include <unistd.h>
+int faccessat(int dir, const char *path, int mode, int flags)
+{
+	return syscall(SYS_faccessat, dir, path, mode);
+}
+C
+	gcc -O2 -shared -fPIC -o /usr/lib/access.so /tmp/access.c
 
 	step 'Preparing the card'
 	sgdisk -Z "$card" >/dev/null 2>&1 || true
@@ -101,7 +113,7 @@ if [ "${1:-}" = --inside ]; then
 	mkdir -p /card/var/cache/pacman/pkg /card/var/lib/gemini
 	tries=0
 	# shellcheck disable=SC2086 # one word per package
-	until pacman --config /tmp/pacman.conf --root /card --dbpath /card/var/lib/pacman --gpgdir /tmp/keys \
+	until LD_PRELOAD=/usr/lib/access.so pacman --config /tmp/pacman.conf --root /card --dbpath /card/var/lib/pacman --gpgdir /tmp/keys \
 		--cachedir /card/var/cache/pacman/pkg --arch aarch64 --noconfirm --needed -Syuw $PACKAGES; do
 		tries=$((tries + 1))
 		[ "$tries" -lt 3 ] || die 'the packages could not be downloaded'
