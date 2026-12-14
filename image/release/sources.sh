@@ -25,7 +25,14 @@ git -C "$kernel" archive --format=tar.gz --prefix="$name/" -o "$out/$name.tar.gz
 read -r version commit < <(awk -v RS= '/(^|\n)P:busybox-static\n/' "$apk" |
 	awk -F: '$1 == "V" { v = $2 } $1 == "c" { c = $2 } END { print v, c }')
 alpine=busybox-$version-alpine.tar.gz
-get "$alpine" "https://gitlab.alpinelinux.org/alpine/aports/-/archive/$commit/aports-$commit.tar.gz?path=main/busybox"
+# From Alpine's mirror: its own server refuses GitHub's machines.
+aports=$(mktemp -d)
+trap 'rm -rf "$aports"' EXIT
+git init -q --bare "$aports"
+git -C "$aports" fetch -q --depth 1 --filter=blob:none https://github.com/alpinelinux/aports.git "$commit"
+git -C "$aports" remote add origin https://github.com/alpinelinux/aports.git
+git -C "$aports" config remote.origin.promisor true
+git -C "$aports" archive --format=tar.gz --prefix=aports/ -o "$out/$alpine" "$commit" main/busybox
 busybox=busybox-${version%-r*}.tar.bz2
 get "$busybox" "https://busybox.net/downloads/$busybox"
 sum=$(tar -xzOf "$out/$alpine" --wildcards '*/main/busybox/APKBUILD' | grep -E "^[\"[:space:]]*[0-9a-f]{128}  $busybox\"?$" | grep -oE '[0-9a-f]{128}')
