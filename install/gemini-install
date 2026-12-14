@@ -188,7 +188,7 @@ It will:
   - write the boot2 partition, after saving what it holds now.
 Your Gemian stays as it is, and starts as before without the side key.
 
-You need about 1.5 GB of download, the charger connected, and an hour.
+You need about 1.5 GB of download, the charger connected, and half an hour.
 
 TEXT
 printf 'Type yes to go on: '
@@ -267,7 +267,7 @@ Done. To start the new system:
   2. hold the silver side key, switch the Gemini on with Esc, and keep the side
      key held until the screen shows text;
   3. leave the charger connected. The first start installs the packages, which
-     takes about half an hour, and then asks a few questions.
+     takes a few minutes, and then asks a few questions.
 
 Without the side key, Gemian starts as before.
 To undo: start Gemian and run: sudo ./gemini-install restore

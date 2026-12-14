@@ -8,6 +8,12 @@
 # A marker, not ConditionFirstBoot, so an interrupted run asks again next boot.
 set -u
 state=/var/lib/gemini
+# The boot is still going on, and systemd and the kernel write to this same screen: keep both
+# off it until the next start, then begin on a clean one.
+kill -s RTMIN+21 1
+dmesg -n 1
+sleep 1
+printf '\033[H\033[2J\033[3J'
 cat <<'TEXT'
 
 Welcome to Arch Linux on the Gemini PDA.

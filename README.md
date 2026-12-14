@@ -18,7 +18,7 @@ You need:
 
 - a Gemini PDA that starts Gemian, its Debian system, with Wi-Fi working;
 - a microSD card of 8 GB or more, which is **erased**;
-- the charger, and about an hour.
+- the charger, and about half an hour.
 
 Everything happens on the Gemini; no computer is needed. The installer makes the card from Arch Linux
 ARM's own files, takes the Wi-Fi and other firmware from your own Gemian, and writes one partition of
