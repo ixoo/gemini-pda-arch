@@ -90,8 +90,6 @@ openssl pkeyutl -verify -pubin -inkey gemini-mldsa.pub -rawin \
     -in gemini-installer.tar.gz -sigfile gemini-installer.tar.gz.mldsa
 ```
 
-A card made by `v2-beta1` starts to check signatures with its next `sudo pacman -Syu`.
-
 ## What is here
 
 | Path | What it does |
