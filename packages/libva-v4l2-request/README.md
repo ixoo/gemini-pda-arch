@@ -74,7 +74,7 @@ with `gemini-base`. Elsewhere, set `LIBVA_DRIVER_NAME=v4l2_request`.
     read tiled surfaces.
 - Use it with mpv `--hwdec=vaapi` on an OpenGL (EGL) output.
 - It needs a Mesa with the Panfrost fix that detiles all MTK tile rows
-  ([patch](https://github.com/ixoo/gemini-pda-mainline/blob/main/experiments/2026-11-02-mali-t880-first-job/mesa/0001-panfrost-detile-all-MTK-tile-rows-on-Midgard-and-Bifrost.patch)). With stock Mesa 26.2.6 only a
+  ([patch](https://github.com/ixoo/gemini-pda-experiments/blob/main/2026-11-02-mali-t880-first-job/mesa/0001-panfrost-detile-all-MTK-tile-rows-on-Midgard-and-Bifrost.patch)). With stock Mesa 26.2.6 only a
   band at the top of each frame is detiled (V19). With the fix, frames are
   pixel-identical to the CPU detile (V20).
 
@@ -201,7 +201,7 @@ buffers. Until patch 0744, mt6797-vdec handled neither case for H.264 and
 HEVC: it allocated motion-vector buffers only at `STREAMON` and used the
 buffer index, capped at 17, as the hardware slot. VP9 was not affected.
 
-[Patch 0744](https://github.com/ixoo/gemini-pda-mainline/blob/main/patches/proposals/0744-media-mediatek-mt6797-vdec-support-capture-buffers-c.patch)
+[Patch 0744](https://github.com/ixoo/gemini-pda-linux/blob/main/patches/proposals/0744-media-mediatek-mt6797-vdec-support-capture-buffers-c.patch)
 allocates each motion-vector buffer when its capture buffer is created and
 maps pictures to hardware slots 0 to 16. Use a kernel that contains it.
 
