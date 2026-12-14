@@ -1,0 +1,28 @@
+The first release for other Gemini owners, now signed: Arch Linux ARM on a microSD card, with a mainline Linux 7.3.8 kernel and a Wayland desktop. Your Gemian stays as it is and starts as before.
+
+> **This is unfinished software. You use it at your own risk.** It can lose your data, stop working or damage your device, and it comes with no warranty and no promise of support. Back up your Gemini first. Don't rely on it for calls, alarms or anything important.
+
+**[How to install it](https://github.com/ixoo/gemini-pda-arch#install-it).** You need a Gemini with Gemian, a microSD card of 8 GB or more, which is erased, the charger and about an hour. To undo it, run `sudo ./gemini-install restore` in Gemian.
+
+## What works
+
+Display and touch, the keyboard with its Fn layer, sound, Wi-Fi, Bluetooth audio, the front camera in the browser, GPS under open sky, hardware video decoding, sleep, and updates with `pacman`. The [support matrix](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/HARDWARE_SUPPORT.md) has each one with its limits.
+
+**Not there:** calls, SMS and mobile data, the rear camera if your model has one, WPA3 and company Wi-Fi networks, and an external display.
+
+## Signed, with a post-quantum signature too
+
+The installer and the package list, which holds the checksum of every package, have two signatures: Ed25519, which `pacman` checks, and ML-DSA-87, a post-quantum one. The installer and the installed system want both. [Fingerprints and how to check the installer](https://github.com/ixoo/gemini-pda-arch#signatures). Packages from Arch Linux ARM itself, most of the system, have conventional signatures only.
+
+## What was tested
+
+**This installer has not yet run on a real Gemini.** What has been done:
+
+- On a copy of a real Gemian, in a virtual machine: the whole installation, the saving of `boot2`, and `restore`, which put it back byte for byte. The installer refused changed packages, missing signatures and a list without a valid post-quantum signature, and left `boot2` alone.
+- In an [emulated Gemini](https://github.com/ixoo/gemini-pda-qemu): the first start of the card that the installer made, to the desktop, also after an interruption; then updates, with the same refusals, and the writing of the boot image.
+- On the author's Gemini, a Wi-Fi model: the same kernel patches and the same desktop, in daily use, from a boot image with more debugging options and a card set up by hand.
+
+Details are in the [test record](https://github.com/ixoo/gemini-pda-experiments/tree/main/2026-12-14-gemini-installer). Never tested on the 4G model, or on any other unit. If you try it, the [testing guide](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/TESTING_GUIDE.md) says what helps most, and how to report it.
+
+The [packages release](https://github.com/ixoo/gemini-pda-arch/releases/tag/packages) holds the packages and the sources of everything.
+

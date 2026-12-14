@@ -4,7 +4,8 @@
 # own updates use, on an aarch64 Linux host.
 # usage: sudo build-packages.sh CACHE_DIR BOOT2_IMAGE OUTPUT_DIR [PACKAGE...]
 #   BOOT2_IMAGE  what image/compose-station.py --public made, for the gemini-boot package
-#   PACKAGE      directories under packages/; all of them by default
+#   PACKAGE      directories under packages/; all of them by default. The list of OUTPUT_DIR/repo
+#                takes in what is there already.
 #
 # OUTPUT_DIR/repo holds the packages with gemini.db and gemini.files, to publish as they are.
 # OUTPUT_DIR/sources holds each package's recipe with every source it used, for the licenses
@@ -96,13 +97,16 @@ for name in "${list[@]}"; do
 	deps=$(cd "$dir" && . ./PKGBUILD && echo "${makedepends[*]:-}" && [ "$name" = gemini-base ] || echo "${depends[*]:-}")
 	# shellcheck disable=SC2086 # the dependency list splits on purpose
 	[ -z "${deps//[[:space:]]/}" ] || pac -S --needed --asdeps $deps
+	if [ "$name" = mpv ]; then
+		cp "$out"/repo/libplacebo-[0-9]*.pkg.tar.xz "$root/var/tmp/libplacebo.pkg.tar.xz"
+		pac -U /var/tmp/libplacebo.pkg.tar.xz
+	fi
 	chown -R 65534:65534 "$build"
 	echo "build-packages: $name"
 	chroot "$root" /usr/bin/runuser -u nobody -- /usr/bin/env -i PATH=/usr/bin HOME="/var/tmp/build/$name" LANG=C \
 		PKGDEST="/var/tmp/build/$name/out" SRCPKGDEST="/var/tmp/build/$name/out" \
 		sh -c "cd /var/tmp/build/$name/src && makepkg --nodeps --noprogressbar && makepkg --allsource --nodeps --noprogressbar" \
 		>"$out/$name.log" 2>&1 || { tail -30 "$out/$name.log" >&2; echo "build-packages: $name failed" >&2; exit 1; }
-	[ "$name" != libplacebo ] || pac -U "/var/tmp/build/$name/out/$(basename "$build"/out/libplacebo-[0-9]*.pkg.tar.*)"
 	for file in "$build"/out/*; do
 		case $file in
 		*.src.tar.*) to=$out/sources ;;
