@@ -1,8 +1,16 @@
-The first release for other Gemini owners, now signed: Arch Linux ARM on a microSD card, with a mainline Linux 7.3.8 kernel and a Wayland desktop. Your Gemian stays as it is and starts as before.
+Arch Linux ARM on a microSD card for the Gemini PDA, with a mainline Linux 7.3.8 kernel and a Wayland desktop. Your Gemian stays as it is and starts as before.
+
+**Use this one, not v2.0.0.** The installer of v2.0.0 erased the card and then stopped on every Gemini.
+
+## New
+
+- **The installer works on a real Gemini.** Gemian's old kernel lacks a call that the signature checks need.
+- **The first start is graphical:** a progress bar while the packages install, then pages for the keyboard, your city and your user, by touch or keys. You join your Wi-Fi from the desktop's bar. If the pages can't be drawn, the questions come as text, as before.
+- **Gemian keeps the right date.** After this system had run, Gemian came up in 2094 and refused every secure download.
 
 > **This is unfinished software. You use it at your own risk.** It can lose your data, stop working or damage your device, and it comes with no warranty and no promise of support. Back up your Gemini first. Don't rely on it for calls, alarms or anything important.
 
-**[How to install it](https://github.com/ixoo/gemini-pda-arch#install-it).** You need a Gemini with Gemian, a microSD card of 8 GB or more, which is erased, the charger and about an hour. To undo it, run `sudo ./gemini-install restore` in Gemian.
+**[How to install it](https://github.com/ixoo/gemini-pda-arch#install-it).** You need a Gemini with Gemian, a microSD card of 8 GB or more, which is erased, the charger and about half an hour. To undo it, run `sudo ./gemini-install restore` in Gemian.
 
 ## What works
 

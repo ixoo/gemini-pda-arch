@@ -39,8 +39,8 @@ the Gemini's storage, `boot2`, after saving what it holds. Gemian stays as it is
 3. Read what it says, and answer its two questions. It downloads about 1.5 GB.
 4. Power the Gemini off. Hold the silver side key, switch the Gemini on with Esc, and keep the side key
    held until the screen shows text. Leave the charger connected.
-5. The first start installs the packages, which takes a while, then asks for a keyboard layout, a time
-   zone, a name, a user and a Wi-Fi country.
+5. The first start installs the packages, which takes a few minutes, then asks for your keyboard, your city, a
+   user name and a password. Join your Wi-Fi from the bar once the desktop is up.
 
 If the power goes during the first start, start again the same way: it repeats the step. If it stops with an
 error twice, start Gemian and run the installer again.

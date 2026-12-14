@@ -35,10 +35,44 @@ touch "$started"
 sync
 pac() { pacman --config "$conf" --noconfirm --noprogressbar "$@"; }
 
+# A page with a bar instead of pacman's messages, which go to a log, shown if something fails.
+# Both parts come from the package that is about to be installed; without them it is text.
+log=/var/log/gemini-finish.log
+page=/run/setup
+mkdir -p "$page"
+for base in /var/cache/pacman/pkg/gemini-base-*.pkg.tar.*z; do
+	bsdtar -xf "$base" -C "$page" --strip-components 3 usr/lib/gemini/setup-progress 2>/dev/null || true
+	bsdtar -xOf "$base" usr/share/gemini/setup/progress-page.gz 2>/dev/null | gzip -dc >"$page/page" 2>/dev/null || true
+done
+exec 3>&1 4> >("$page/setup-progress" "$page/page" 2>/dev/null || exec cat >/dev/null)
+drawing=$!
+failed() {
+	trap - ERR
+	exec 4>&-
+	wait "$drawing" || true
+	tail -25 "$log" >&3
+	echo 'The installation stopped here.' >&3
+}
+trap failed ERR
+# Of the whole, the packages are 4 to 90 %, and what runs after them the rest.
+progress() {
+	local line total=400 count=0 hooks=
+	while IFS= read -r line; do
+		echo "$line" >>"$log"
+		case $line in
+		'Packages ('*) total=${line#*(}; total=${total%%)*} ;;
+		installing\ * | upgrading\ * | reinstalling\ *) count=$((count + 1)); echo $((4 + 86 * count / total)) ;;
+		*'Running post-transaction hooks'*) count=0; hooks=1 ;;
+		'('*/*') '*) [ -z "$hooks" ] || { count=$((count + 1)); echo $((90 + (count < 9 ? count : 9))); } ;;
+		esac
+	done >&4
+}
+echo 2 >&4
+
 # The archive's kernel, its firmware and what builds its boot image are for other devices.
 mapfile -t remove < <(pacman -Qq | grep -E '^(linux-aarch64|linux-firmware.*|mkinitcpio.*)$' || true)
 [ "${#remove[@]}" -eq 0 ] || pac -Rdd "${remove[@]}" >/dev/null 2>&1
-pac -Su "${needed[@]}" --overwrite '*' "${packages[@]}"
+pac -Su "${needed[@]}" --overwrite '*' "${packages[@]}" 2>&1 | progress
 
 systemctl enable -q gemini-modules.service gemini-audio.service gemini-display.service \
 	gemini-wifi.service gemini-firstboot.service iwd.service systemd-pstore.service bluetooth.service \
@@ -72,4 +106,6 @@ grep -qxF "$line" /etc/fstab || echo "$line" >>/etc/fstab
 sync
 rm -f /var/cache/pacman/pkg/*
 rm -f /var/lib/gemini/finish-packages /var/lib/gemini/finish-started /var/lib/gemini/finish-root
-echo 'The packages are installed.'
+echo 100 >&4
+exec 4>&-
+wait "$drawing" || true

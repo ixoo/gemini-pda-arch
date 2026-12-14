@@ -27,12 +27,6 @@ if [ ! -e "$state/mic-muted" ]; then
     wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1 && touch "$state/mic-muted"
 fi
 
-# Umbriel's keybind cheatsheet: nice for the first boot, not for later starts.
-# Ctrl+Alt+I shows it any time; any key closes it.
-if [ ! -e "$state/cheatsheet-shown" ]; then
-    umbriel msg cheatsheet-open >/dev/null && touch "$state/cheatsheet-shown"
-fi
-
 # qutebrowser reads userscripts only from the user's data directory, so each user gets a link
 # to the packaged one, which then follows package updates. A file of the same name the user
 # already has stays; once linked, removing it is the user's choice and sticks.

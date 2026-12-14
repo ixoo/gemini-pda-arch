@@ -16,7 +16,7 @@ _xkbrev=64c6c0e4d5df00babe215f26eb5ca5b2e28c0ee9
 # The console keymaps are converted from those layouts at build time by ckbcomp, from
 # Debian's console-setup (GPL-2.0-or-later), fetched pinned; it is not installed.
 _csver=1.216
-makedepends=('perl' 'kbd' 'xkeyboard-config' 'gcc' 'systemd-libs')
+makedepends=('perl' 'kbd' 'xkeyboard-config' 'gcc' 'systemd-libs' 'pango' 'pkgconf' 'ttf-dejavu')
 # umbriel, noctalia, libplacebo, mpv, libva-v4l2-request-mt6797 and libcamera-mt6797 are built
 # from the directories beside this one; the rest comes from Arch Linux ARM.
 depends=('kmod' 'openssl' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbriel' 'noctalia' 'upower' 'alsa-ucm-conf' 'pipewire' 'wireplumber' 'pipewire-pulse' 'pipewire-alsa' 'mesa' 'foot' 'ttf-dejavu'
@@ -26,6 +26,8 @@ depends=('kmod' 'openssl' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbri
          'bluez' 'bluez-utils'
          # A browser (owner, 2026-11-08), with Qt's native Wayland platform.
          'qutebrowser' 'qt6-wayland'
+         # The first start's pages.
+         'python-pyqt6' 'qt6-declarative'
          # A media player (owner, 2026-11-08); mpv-mpris lets Noctalia's media controls and
          # the Fn media keys drive it.
          'mpv' 'mpv-mpris'
@@ -62,13 +64,14 @@ source=(gemini-modules.service modules-load.conf gemini-audio.service audio-star
         cpu-profile power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
         power-profiles.dbus-policy vconsole-setup.service upower-order.conf gemini-big-cores.service
         wifi-power-save wifi-power-save.rules qutebrowser qt-location.c gemini.gpg gemini-trusted
-        gemini-mldsa.pub verify-list gemini-verify-list.hook
+        gemini-mldsa.pub verify-list gemini-verify-list.hook setup setup-apply setup.qml setup.toml
+        setup-progress.c progress-page.c
         "gemini.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
 sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
-            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+            SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             '56baafdde43da9e3d66474f231a9bfd9d8d9fda40cd4c4af939ae1251db426cb'
             '6ca90f4b67dced4062894d6d77f4cc39343df9e359fc12f5e5d3c89ef2a3ef6d'
             '2a2c8d95973ad6b18d05a4667497d78e4bf97a0d69e4a1870750a19a2a75af6d')
@@ -76,6 +79,9 @@ sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKI
 build() {
     gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o power-profiles power-profiles.c -lsystemd
     gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -shared -fPIC -o qt-location.so qt-location.c
+    gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o setup-progress setup-progress.c
+    gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o progress-page progress-page.c $(pkgconf --cflags --libs pangocairo)
+    ./progress-page | gzip -9n >progress-page.gz
 }
 
 package() {
@@ -92,6 +98,11 @@ package() {
         install -Dm644 "$unit" "$pkgdir/usr/lib/systemd/system/$unit"
     done
     install -Dm755 -t "$pkgdir/usr/lib/gemini" audio-start display-start display-boot wifi-start firstboot
+    # The first start's questions as pages, and what their answers do.
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" setup setup-apply setup-progress
+    install -Dm644 -t "$pkgdir/usr/share/gemini/setup" progress-page.gz
+    install -Dm644 setup.qml "$pkgdir/usr/share/gemini/setup/setup.qml"
+    install -Dm644 setup.toml "$pkgdir/usr/share/gemini/setup/umbriel.toml"
     install -Dm644 modules-load.conf "$pkgdir/usr/lib/modules-load.d/gemini.conf"
     # The driver groups loaded at boot, enabled here so an upgrade enables them too.
     install -Dm644 gemini-hw@.service "$pkgdir/usr/lib/systemd/system/gemini-hw@.service"

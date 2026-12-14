@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: MIT
 [Unit]
-Description=Gemini first boot: keyring, time zone, user, Wi-Fi country
-After=systemd-user-sessions.service gemini-modules.service gemini-display.service
+Description=Gemini first start's questions
+After=systemd-user-sessions.service gemini-modules.service gemini-display.service gemini-hw@gpu.service gemini-hw@touch.service
 Before=getty@tty1.service
 ConditionPathExists=!/var/lib/gemini/firstboot-done
 
 [Service]
 Type=oneshot
+# A login session of root's, so that logind gives its Umbriel the display and the input.
+PAMName=login
 RemainAfterExit=yes
 ExecStart=/usr/lib/gemini/firstboot
 ExecStartPost=/usr/bin/systemctl --no-block isolate graphical.target

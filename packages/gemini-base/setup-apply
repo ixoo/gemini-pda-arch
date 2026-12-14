@@ -1,0 +1,58 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# What the first start's answers do, for its pages (setup) and its text version (firstboot).
+# usage: setup-apply keyboard LAYOUT | keys | zone ZONE | country CC | user NAME <PASSWORD | finish NAME
+# Each step can be done again: an interrupted first start asks everything again.
+set -eu
+xkb=/usr/share/gemini/xkb
+case ${1:-} in
+keyboard)
+    [[ "$2" =~ ^[a-z_]+$ ]] && [ -e "$xkb/$2.xkb" ] || { echo "There is no layout $2."; exit 1; }
+    echo "KEYMAP=gemini-$2" >/etc/vconsole.conf
+    loadkeys -u "gemini-$2" >/dev/null 2>&1 || echo "The console keymap did not load."
+    ;;
+keys)
+    pacman-key --init >/dev/null 2>&1 && pacman-key --populate archlinuxarm gemini >/dev/null 2>&1 || {
+        echo "The package keys failed. Later: pacman-key --init; pacman-key --populate archlinuxarm gemini"
+        exit 1
+    }
+    ;;
+zone)
+    [[ "$2" != *..* ]] && [ -f "/usr/share/zoneinfo/$2" ] || { echo "There is no time zone $2."; exit 1; }
+    ln -sfn "/usr/share/zoneinfo/$2" /etc/localtime
+    ;;
+country)
+    # Nothing transmits until one is set.
+    [[ "$2" =~ ^[A-Z][A-Z]$ ]] || { echo "A country is two letters."; exit 1; }
+    echo "WIRELESS_REGDOM=\"$2\"" >/etc/conf.d/wireless-regdom
+    # gemini-wifi already ran at boot with no country; a restart applies this one.
+    systemctl restart gemini-wifi.service && systemctl start iwd.service || { echo "Wi-Fi did not start."; exit 1; }
+    # Bluetooth and FM skipped at boot for want of the connectivity firmware; load them now.
+    systemctl restart gemini-hw@bluetooth.service gemini-hw@fm.service || echo "Bluetooth or FM did not load."
+    ;;
+user)
+    [[ "$2" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "Use lower case letters, digits, _ or -."; exit 1; }
+    # An interrupted first start has already made this user.
+    if uid=$(id -u "$2" 2>/dev/null); then
+        [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || { echo "The system uses that name. Choose another."; exit 1; }
+    else
+        # video: hardware video decoding, also from a remote session (dma-heap.rules).
+        useradd -m -G wheel,video "$2"
+    fi
+    IFS= read -r password || [ -n "$password" ]
+    printf '%s:%s\n' "$2" "$password" | chpasswd
+    ;;
+finish)
+    # Replaces the image's "alarm" (owner, 2026-11-08). nss-myhostname resolves it.
+    case $(cat /etc/hostname 2>/dev/null) in '' | alarm) echo gemini >/etc/hostname ;; esac
+    cat /etc/hostname >/proc/sys/kernel/hostname
+    for unit in /etc/systemd/system/graphical.target.wants/gemini-session@*.service; do
+        [ ! -L "$unit" ] || rm "$unit"
+    done
+    systemctl enable -q "gemini-session@$2.service"
+    systemctl set-default -q graphical.target
+    touch /var/lib/gemini/firstboot-done
+    sync
+    ;;
+*) echo "usage: see the top of $0" >&2; exit 2 ;;
+esac

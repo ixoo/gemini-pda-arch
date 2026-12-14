@@ -7,8 +7,8 @@
 # The keyboard: umbriel-session loads the Gemini keymap file chosen at first boot.
 
 [general]
-# The keybind cheatsheet opens once, at a user's first login (owner, 2026-11-08), through
-# /usr/lib/gemini/first-login, not at every start; Ctrl+Alt+I shows it any time.
+# No keybind cheatsheet at the start: the setup's last page lists the main shortcuts, and
+# then Noctalia's own welcome opens (owner, 2026-12-14). Ctrl+Alt+I shows it any time.
 # GeoClue answers an application only once an agent authorises it, and neither Umbriel
 # nor Noctalia runs XDG autostart entries, so its demo agent starts here (owner,
 # 2026-11-10: positions "in a standard way for all software").
