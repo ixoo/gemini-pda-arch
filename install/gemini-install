@@ -46,7 +46,7 @@ if [ "${1:-}" = --inside ]; then
 	card=$2
 	here=/installer
 	step 'Getting the tools'
-	apk add -q --no-progress curl openssl pacman gnupg gpgv sgdisk e2fsprogs libarchive-tools bash gcc musl-dev
+	apk add -q --no-progress curl openssl pacman gnupg gpgv sgdisk e2fsprogs e2fsprogs-extra libarchive-tools bash gcc musl-dev
 	# pacman looks at each file it checks with a call that Gemian's kernel lacks, and Alpine's
 	# C library has no substitute: every signature would count as missing. This uses the older
 	# call. The flag it leaves out only matters for links, and there are none here.
@@ -71,6 +71,10 @@ C
 	done
 	# Gemian's kernel has to mount it too, so without what came after it.
 	mkfs.ext4 -q -F -L gemini-arch -O ^orphan_file,^metadata_csum_seed "$part"
+	# Until the first start is done, files have their contents on the card before their names. By
+	# default ext4 writes contents later, and a power cut left programs that pacman had just
+	# installed empty, also those that the next try needs.
+	tune2fs -o nodelalloc "$part" >/dev/null
 	mkdir -p /card
 	mount -t ext4 -o noatime "$part" /card
 
@@ -263,10 +267,12 @@ unshare --mount --propagation private sh -euc '
 cat <<'TEXT'
 
 Done. To start the new system:
-  1. power the Gemini off;
-  2. hold the silver side key, switch the Gemini on with Esc, and keep the side
-     key held until the screen shows text;
-  3. leave the charger connected. The first start installs the packages, which
+  1. unplug the charger: with it, the Gemini starts again by itself, in a
+     charging mode that cannot start the new system;
+  2. power the Gemini off;
+  3. hold the silver side key, switch the Gemini on with Esc, and keep the side
+     key held until the screen shows something;
+  4. connect the charger again. The first start installs the packages, which
      takes a few minutes, and then asks a few questions.
 
 Without the side key, Gemian starts as before.

@@ -37,8 +37,9 @@ the Gemini's storage, `boot2`, after saving what it holds. Gemian stays as it is
    ```
 
 3. Read what it says, and answer its two questions. It downloads about 1.5 GB.
-4. Power the Gemini off. Hold the silver side key, switch the Gemini on with Esc, and keep the side key
-   held until the screen shows text. Leave the charger connected.
+4. Unplug the charger: with it, the Gemini starts again by itself, in a charging mode that cannot start
+   the new system. Power the Gemini off. Hold the silver side key, switch the Gemini on with Esc, and keep
+   the side key held until the screen shows something. Then connect the charger again.
 5. The first start installs the packages, which takes a few minutes, then asks for your keyboard, your city, a
    user name and a password. Join your Wi-Fi from the bar once the desktop is up.
 
@@ -53,7 +54,8 @@ what `boot2` held.
 **To update**, run `sudo pacman -Syu`. When that brings a new `gemini-boot`, run `sudo gemini-boot` to
 write the new boot image.
 
-The card has no known password and no SSH server running.
+The card has no known password and no SSH server running. To start one, now and at every start, run
+`sudo systemctl enable --now sshd`.
 
 ### Signatures
 

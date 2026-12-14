@@ -90,7 +90,6 @@ systemctl set-default -q multi-user.target
 passwd -q -l root
 if id alarm >/dev/null 2>&1; then userdel -r alarm 2>/dev/null || true; fi
 systemctl disable -q sshd.service
-systemctl mask -q sshd.service
 rm -f /etc/ssh/ssh_host_*
 # gemini-firstboot asks on the screen; systemd's own asks on the serial port.
 systemctl mask -q systemd-firstboot.service
@@ -106,6 +105,8 @@ grep -qxF "$line" /etc/fstab || echo "$line" >>/etc/fstab
 sync
 rm -f /var/cache/pacman/pkg/*
 rm -f /var/lib/gemini/finish-packages /var/lib/gemini/finish-started /var/lib/gemini/finish-root
+# From the next start on, the card is written the usual, faster way (see gemini-install).
+tune2fs -o ^nodelalloc "$(findmnt -no SOURCE /)" >/dev/null
 echo 100 >&4
 exec 4>&-
 wait "$drawing" || true
