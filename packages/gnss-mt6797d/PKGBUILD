@@ -7,13 +7,14 @@
 # The GPS stays off until switched on from Noctalia's GPS tile or indicator (the
 # gemini/gnss plugin), which a polkit rule allows for the active local session only.
 pkgname=gnss-mt6797d
-pkgver=1
+pkgver=2
 pkgrel=1
 pkgdesc='Gemini PDA GNSS: runs the MT6797 GNSS DSP and publishes NMEA for gpsd'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'
 license=('MIT')
-depends=('python' 'kmod' 'gpsd' 'geoclue' 'polkit')
+# GeoClue's demo agent, which umbriel.toml starts, needs libnotify; GeoClue lists it as optional.
+depends=('python' 'kmod' 'gpsd' 'geoclue' 'libnotify' 'polkit')
 backup=('etc/geoclue/conf.d/90-gnss-mt6797.conf')
 source=(gnss-mt6797d gnss-mt6797.service geoclue-gnss-mt6797.conf gnss-mt6797.rules
         noctalia-plugin.toml noctalia-shortcut.luau noctalia-indicator.luau)

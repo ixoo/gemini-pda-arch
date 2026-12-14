@@ -6,4 +6,6 @@
 # this directory first in PATH. It also takes the shim's 24-bit RGB as blue first, which swapped
 # red and blue in every page; the variable is ours (packages/libcamera/mt6797.patch).
 export LIBCAMERA_V4L2_SWAP_RGB24=1
+# Web pages get a location only with this; the reason is in qt-location.c.
+export LD_PRELOAD=/usr/lib/gemini/qt-location.so
 exec libcamerify /usr/bin/qutebrowser "$@"
