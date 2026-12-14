@@ -30,7 +30,7 @@ the Gemini's storage, `boot2`, after saving what it holds. Gemian stays as it is
    [latest release](https://github.com/ixoo/gemini-pda-arch/releases):
 
    ```
-   curl -fLO https://github.com/ixoo/gemini-pda-arch/releases/download/v2.0.0/gemini-installer.tar.gz
+   curl -fLO https://github.com/ixoo/gemini-pda-arch/releases/latest/download/gemini-installer.tar.gz
    tar xf gemini-installer.tar.gz
    cd gemini-installer
    sudo ./gemini-install
@@ -76,7 +76,7 @@ To check the installer itself before you run it, get its signature and the key, 
 that `gpg` shows with the one above. `gpg` also warns that it doesn't know whose key it is.
 
 ```
-curl -fLO https://github.com/ixoo/gemini-pda-arch/releases/download/v2.0.0/gemini-installer.tar.gz.sig
+curl -fLO https://github.com/ixoo/gemini-pda-arch/releases/latest/download/gemini-installer.tar.gz.sig
 curl -fLO https://raw.githubusercontent.com/ixoo/gemini-pda-arch/main/packages/gemini-base/gemini.gpg
 gpg --import gemini.gpg
 gpg --verify gemini-installer.tar.gz.sig
@@ -102,9 +102,28 @@ A card made by `v2-beta1` starts to check signatures with its next `sudo pacman 
 | [image/](image) | Builds the boot image: a kernel, a device tree and a small system in memory that starts the card |
 | [image/release/](image/release) | The public version of that small system, from Alpine Linux packages |
 
-## Build it
+## Make a release
 
-All of it needs an arm64 Linux host, apart from steps 2 and 5.
+GitHub builds, signs and publishes it, with [release.yml](.github/workflows/release.yml):
+
+1. Raise `pkgver` or `pkgrel` of each package that changed. Only those are built; the others stay as they are
+   published. For another kernel, put the commit of
+   [gemini-pda-linux](https://github.com/ixoo/gemini-pda-linux) in `image/release/kernel-commit` and raise
+   `gemini-boot`'s.
+2. Write [RELEASE_NOTES.md](RELEASE_NOTES.md), commit, and push a tag such as `v2.0.1`.
+3. When the build is done, GitHub asks the maintainer. Once approved, the last job signs everything and
+   publishes it: the packages first, then the release with the installer.
+
+To try a build first, run the workflow by hand, on the Actions page. It publishes nothing, and leaves the packages in
+the run's `out` file, to install on a Gemini with `sudo pacman -U FILE`. **Do that before you approve a release:** an
+approved one reaches every Gemini with its next update.
+
+The signing keys are two secrets of the `release` environment, `ED25519_KEY` and `MLDSA_KEY`, which no job gets
+before the approval. The build never has them.
+
+## Build it yourself
+
+All of it needs an arm64 Linux host.
 
 1. `image/release/build-parent.sh WORKDIR` makes the base of the small system and its tools.
 2. `image/compose-station.py --public PACKAGE PARENT TOOLS OUTPUT` makes the boot image. `PACKAGE` is a
@@ -112,15 +131,10 @@ All of it needs an arm64 Linux host, apart from steps 2 and 5.
    ends in `-gemini-a53-release`.
 3. `sudo card/build-packages.sh CACHE BOOT2_IMAGE OUTPUT` builds every package, with the boot image in
    `gemini-boot`. `OUTPUT/repo` is the pacman repository and `OUTPUT/sources` holds the sources of what is
-   in it.
+   in it. `image/release/sources.sh` adds those of the boot image.
 4. `cat KEY.asc KEY.pem | card/sign-release.sh OUTPUT` packs the installer and signs it, the packages and
-   their list, with the Ed25519 and the ML-DSA key. They come in on standard input, are held in memory only,
-   and never reach a build.
-5. `card/publish-packages.sh OUTPUT` sends what changed to the `packages` release, where updates come from.
-   The installer in `OUTPUT/installer` goes to a release of its own.
-
-The secret keys are the maintainer's and are in no repository. With your own, replace `gemini.gpg`,
-`gemini-trusted` and `gemini-mldsa.pub` in `packages/gemini-base` before step 3.
+   their list, with your own Ed25519 and ML-DSA keys. First replace `gemini.gpg`, `gemini-trusted` and
+   `gemini-mldsa.pub` in `packages/gemini-base`, before step 3.
 
 To try a build before it is published, serve `OUTPUT/repo` over HTTP and give its address to the
 installer: `sudo GEMINI_REPO=http://... ./gemini-install`.

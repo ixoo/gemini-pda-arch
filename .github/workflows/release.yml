@@ -61,7 +61,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends bc bison build-essential ca-certificates cpio curl \
             device-tree-compiler dwarves flex gcc-aarch64-linux-gnu git jq kmod libelf-dev libssl-dev \
-            python3 rsync rustc xz-utils
+            libc6-dev-arm64-cross python3 rsync rustc xz-utils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ixoo/gemini-pda-linux
