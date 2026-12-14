@@ -1,0 +1,15 @@
+# shellcheck shell=dash
+export PATH=/bin
+export PS1='gemini# '
+cat <<'TEXT'
+This is the boot image's shell. Nothing on the Gemini was changed.
+  poweroff            switches the Gemini off; start it without the side key for your
+                      own system
+  opencard            opens the card's system in /card, to look at or repair it
+  cat /run/station/status   shows how far the start got
+TEXT
+opencard() {
+	dev=$(grep -lx PARTNAME=gemini-arch /sys/class/block/*/uevent | grep -v mmcblk0 | head -n 1)
+	dev=${dev%/uevent}
+	[ -n "$dev" ] && mount -t ext4 "/dev/${dev##*/}" /card && echo 'The card is open in /card.'
+}

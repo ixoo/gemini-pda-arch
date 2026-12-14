@@ -8,11 +8,11 @@ through station-dt.sh; the RAM root is
 built from a retained soak RAM root by build-station-initramfs.py.
 The container and its LK checks are the soak candidates' own.
 
-With AUTHORIZED_KEY (the tester's one-line SSH public key) it composes the
-release instead: a mt6797-a53-release package and release/build-parent.sh's public
-parent and tools, with no keys but that one and no firmware.
+With --public it composes the public image instead: a mt6797-a53-release package and
+release/build-parent.sh's parent and tools, with no keys, no SSH and no firmware. It carries
+the same modules, since the card's system loads them from here.
 
-usage: compose-station.py PACKAGE PARENT_INITRAMFS TOOLS OUTPUT_DIR [AUTHORIZED_KEY]
+usage: compose-station.py [--public] PACKAGE PARENT_INITRAMFS TOOLS OUTPUT_DIR
 """
 import hashlib
 import json
@@ -24,8 +24,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BOOT = HERE/'tools'
 NAME, CMDLINE = 'gemini-obs-P', 'bootopt=64S3,32N2,64N2'
-DTB = os.environ.get('STATION_DTB', 'mt6797-gemini-pda-station-a72.dtb')
-# Loaded only by the init's off-by-default cpufreq gate or by hand, so packed when the
+DTB = os.environ.get('STATION_DTB', 'mt6797-gemini-pda-station-m4u.dtb')
+# Loaded by the init's CPU frequency steps or by the card's system, so packed when the
 # package has them (the mt6797-a53-station-dvfs profile) and skipped otherwise.
 GATED = ['da9213-legacy-regulator', 'mt6797-vsram-regulator', 'clk-mt6797-mcusys', 'cpufreq-dt',
          'mtk-cci-devfreq', 'mt6797-spm-sleep', 'battery-headroom']
@@ -33,28 +33,27 @@ GATED = ['da9213-legacy-regulator', 'mt6797-vsram-regulator', 'clk-mt6797-mcusys
 # decoder loaded at boot"); gemini-base loads them on the Arch card root. The diagnostic
 # mt6797-vdec-probe and -replay match the same node and are deliberately not packed.
 VIDEO = ['v4l2-mem2mem', 'v4l2-h264', 'v4l2-vp9', 'clk-mt6797-vdec', 'mt6797-vdec']
-# The release image's optional groups, in release/hw-start.
+# Loaded by the card's system (gemini-base's gemini-hw@.service).
 OPTIONAL = ['novatek-nt36xxx', 'kfifo_buf', 'industrialio-triggered-buffer', 'bmi160_core', 'bmi160_i2c', 'stk3310', 'leds-aw9120',
             'clk-mt6797-mfg', 'rt5735-regulator', 'drm_shmem_helper', 'gpu-sched', 'panfrost',
             'mc', 'videodev', 'v4l2-async', 'v4l2-fwnode', 'videobuf2-common', 'videobuf2-memops', 'videobuf2-v4l2',
             'videobuf2-dma-contig', 'clk-mt6797-cam', 'mt6797-seninf', 'hi556', 'mt6797-a72',
-            'bluetooth', 'rfcomm', 'btmt6797', 'mtk-btcvsd', 'mt6797-btcvsd', 'gnss-mt6797']
+            'bluetooth', 'rfcomm', 'btmt6797', 'mtk-btcvsd', 'mt6797-btcvsd', 'gnss-mt6797', 'radio-mt6797']
 
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def main(package, parent, tools, output, authorized_key=None):
-    public = authorized_key is not None
+def main(package, parent, tools, output, public=False):
     package, output = Path(package), Path(output)
     release = (package/'kernel.release').read_text().strip() if (package/'kernel.release').exists() else None
     modules = []
     for path in ['net/wireless/mediatek/mt6797/mac.ko', 'net/wireless/mediatek/mt6797/mt6797-wlan-core.ko',
-                 'soc/mediatek/mt6797-consys.ko', 'input/misc/gemini-lid.ko'] + ([] if public else [
-                     'leds/rgb/leds-aw9120.ko', 'input/misc/regulator-haptic.ko',
-                     # gemini-base 63 loads it on the card root (cpuidle G2).
-                     'soc/mediatek/mt6797-gate-unused.ko']):
+                 'soc/mediatek/mt6797-consys.ko', 'input/misc/gemini-lid.ko',
+                 'leds/rgb/leds-aw9120.ko', 'input/misc/regulator-haptic.ko',
+                 # gemini-base 63 loads it on the card root (cpuidle G2).
+                 'soc/mediatek/mt6797-gate-unused.ko']:
         found = sorted(package.glob('modules/lib/modules/*/kernel/drivers/' + path))
         assert len(found) == 1, ('one module expected in the package', path, found)
         modules += found
@@ -78,18 +77,16 @@ def main(package, parent, tools, output, authorized_key=None):
         found = sorted(package.glob('modules/lib/modules/*/kernel/drivers/' + path))
         assert len(found) == 1, ('one module expected in the package', path, found)
         modules += found
-    # Loaded only by hand, through hw-start, on the release. The station's init loads none
-    # of these; they ride along for the Arch card root, which loads some at boot (gemini-base
-    # gemini-hw@.service), with FM's driver too (owner, 2026-11-07).
-    for name in OPTIONAL + ([] if public else ['radio-mt6797']):
+    # The station's init loads none of these; they ride along for the card's system.
+    for name in OPTIONAL:
         found = sorted(package.glob('modules/lib/modules/*/kernel/**/' + name + '.ko'))
         assert len(found) == 1, ('one module expected in the package', name, found)
         modules += found
-    for name in [] if public else VIDEO:
+    for name in VIDEO:
         found = sorted(package.glob('modules/lib/modules/*/kernel/**/' + name + '.ko'))
         assert len(found) == 1, ('one module expected in the package', name, found)
         modules += found
-    for name in [] if public else GATED:
+    for name in GATED:
         found = sorted(package.glob('modules/lib/modules/*/kernel/**/' + name + '.ko'))
         assert len(found) <= 1, ('at most one module expected in the package', name, found)
         modules += found
@@ -102,18 +99,19 @@ def main(package, parent, tools, output, authorized_key=None):
                  'CONFIG_MEDIATEK_MT6359_AUXADC=y', 'CONFIG_GENERIC_ADC_THERMAL=y',
                  'CONFIG_EXT4_FS=y', 'CONFIG_CHARGER_BQ25890=y', 'CONFIG_DRM_FBDEV_EMULATION=y']:
         assert line in config.splitlines(), line
-    assert public or 'CONFIG_LEDS_AW9120=m' in config.splitlines()
-    assert public or 'CONFIG_INPUT_REGULATOR_HAPTIC=m' in config.splitlines()
+    assert 'CONFIG_LEDS_AW9120=m' in config.splitlines()
+    assert 'CONFIG_INPUT_REGULATOR_HAPTIC=m' in config.splitlines()
     for line in ['# CONFIG_DEVMEM is not set', '# CONFIG_I2C_CHARDEV is not set', '# CONFIG_DEBUG_FS is not set',
-                 'CONFIG_EXTRA_FIRMWARE=""', 'CONFIG_BLK_DEV_LOOP=y'] if public else []:
+                 'CONFIG_EXTRA_FIRMWARE=""'] if public else []:
         assert line in config.splitlines(), line
     output.mkdir(mode=0o700)
     dtb = output/'board.dtb'
     subprocess.run(['sh', str(HERE/'station-dt.sh'), str(package/'dtbs/mediatek'/DTB), str(dtb)],
                    check=True, stdout=subprocess.DEVNULL)
     ram = output/'initramfs.img'
-    subprocess.run([sys.executable, str(HERE/'build-station-initramfs.py'), str(parent), ':'.join(map(str, modules)),
-                    str(tools), release, str(ram)] + ([str(authorized_key)] if public else []), check=True)
+    subprocess.run([sys.executable, str(HERE/'build-station-initramfs.py')] + (['--public'] if public else []) +
+                   [str(parent), ':'.join(map(str, modules)),
+                    str(tools), release, str(ram)], check=True)
     boot = output/'boot.img'
     subprocess.run([sys.executable, str(BOOT/'build-android-boot-v0.py'),
                     '--kernel', str(package/'Image.gz'), '--ramdisk', str(ram), '--dtb', str(dtb),
@@ -132,15 +130,16 @@ def main(package, parent, tools, output, authorized_key=None):
     record = {'release': release, 'package': str(package.name), 'parent_initramfs_sha256': sha(parent),
               'image_gz_sha256': sha(package/'Image.gz'), 'dtb_name': DTB, 'dtb_sha256': sha(dtb), 'modules_sha256': {m.name: sha(m) for m in modules},
               'backlight_policy_sha256': sha(Path(tools)/'backlight-policy'),
-              **({} if public else {'power_status_sha256': sha(Path(tools)/'power-status')}),
               'regulatory_db_sha256': sha(Path(tools)/'regulatory.db'),
-              'amixer_sha256': sha(Path(tools)/'amixer'), 'aplay_sha256': sha(Path(tools)/'aplay'),
+              **({} if public else {n.replace('-', '_') + '_sha256': sha(Path(tools)/n)
+                                    for n in ('power-status', 'amixer', 'aplay')}),
               'initramfs_sha256': sha(ram), 'boot_img_bytes': len(raw), 'boot2_sha256': sha(padded)}
     (output/'station.json').write_text(json.dumps(record, indent=2) + '\n')
     print(json.dumps(record, indent=2))
 
 
 if __name__ == '__main__':
-    if len(sys.argv) not in (5, 6):
+    args = [a for a in sys.argv[1:] if a != '--public']
+    if len(args) != 4:
         sys.exit(__doc__)
-    main(*sys.argv[1:])
+    main(*args, public='--public' in sys.argv[1:])

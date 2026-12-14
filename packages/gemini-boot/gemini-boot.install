@@ -1,0 +1,3 @@
+post_upgrade() {
+    echo 'A new boot image is installed, not yet in use. To write it to boot2: sudo gemini-boot'
+}

@@ -1,0 +1,254 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# shellcheck shell=dash
+# Puts the Gemini PDA's Arch Linux system on a microSD card, from Gemian on the Gemini itself.
+# usage: sudo ./gemini-install            make the card and write the boot image to boot2
+#        sudo ./gemini-install restore    put back what boot2 held before
+#
+# What it changes: the microSD card, which it erases, and the boot2 partition, whose contents
+# it first saves in /var/lib/gemini-install on Gemian. Nothing else on the Gemini is written,
+# and a start without the side key is as before.
+#
+# Where things come from: Arch Linux ARM's own root archive and packages, checked with its
+# signing keys; this project's packages, from its GitHub release over HTTPS; the firmware and
+# the Wi-Fi record, from this Gemini's own Gemian. The tools it needs run in a temporary
+# Alpine Linux folder, as Gemian's are from 2017. Gemian's kernel is too old for Arch's
+# programs, so the packages are only downloaded here: the card installs them at its first start.
+set -eu
+ALPINE=alpine-minirootfs-3.22.8-aarch64.tar.gz
+ALPINE_SHA256=36091efacd083c1cf5a8c837272530bff4fc72db1fbfdef559f52de0d890bca4
+ALPINE_URL=http://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64
+ARCH_URL=http://os.archlinuxarm.org/os
+ARCH_TAR=ArchLinuxARM-aarch64-latest.tar.gz
+ARCH_KEY=68B3537F39A313B3E574D06777193F152BDBE6A6
+ROOT_TYPE=b921b045-1df0-41c3-af44-4c6f280d3fae
+PACKAGES='iwd iw wireless-regdb sudo gemini-base gemini-boot gnss-mt6797d'
+REPO=${GEMINI_REPO:-https://github.com/ixoo/gemini-pda-arch/releases/download/packages}
+SAVED=/var/lib/gemini-install/boot2-before.img
+
+die() { echo "gemini-install: $*" >&2; exit 1; }
+step() { printf '\n== %s\n' "$*"; }
+# The device node of the one partition with this name on the given disk.
+partition() { # DISK NAME
+	found=
+	for uevent in "/sys/class/block/$1"p*/uevent; do
+		grep -qx "PARTNAME=$2" "$uevent" 2>/dev/null || continue
+		[ -z "$found" ] || return 1
+		found=/dev/$(sed -n 's/^DEVNAME=//p' "$uevent")
+	done
+	[ -n "$found" ] && echo "$found"
+}
+sum() { sha256sum "$1" | cut -d' ' -f1; }
+
+# ---- Inside the Alpine folder: / is Alpine, /gemian is Gemian, /dev and /sys are the Gemini's.
+if [ "${1:-}" = --inside ]; then
+	card=$2
+	here=/installer
+	step 'Getting the tools'
+	apk add -q --no-progress curl pacman gnupg gpgv sgdisk e2fsprogs libarchive-tools bash
+
+	step 'Preparing the card'
+	sgdisk -Z "$card" >/dev/null 2>&1 || true
+	sgdisk -a 8192 -o -n1:0:0 -c1:gemini-arch -t1:"$ROOT_TYPE" "$card" >/dev/null
+	waited=0
+	until part=$(partition "${card#/dev/}" gemini-arch) && [ -b "$part" ]; do
+		[ "$waited" -lt 15 ] || die 'the card shows no new partition; take it out, put it back and start again'
+		sleep 1
+		waited=$((waited + 1))
+	done
+	# Gemian's kernel has to mount it too, so without what came after it.
+	mkfs.ext4 -q -F -L gemini-arch -O ^orphan_file,^metadata_csum_seed "$part"
+	mkdir -p /card
+	mount -t ext4 -o noatime "$part" /card
+
+	step 'Getting Arch Linux ARM (about 800 MB)'
+	mkdir -p /card/var/tmp
+	curl -fL --retry 5 -C - --progress-bar -o "/card/var/tmp/$ARCH_TAR" "$ARCH_URL/$ARCH_TAR"
+	curl -fsSL --retry 5 -o /tmp/arch.sig "$ARCH_URL/$ARCH_TAR.sig"
+	gpg -q --batch --import "$here/archlinuxarm.asc" 2>/dev/null
+	gpg --batch --with-colons --fingerprint | grep -q "^fpr:.*:$ARCH_KEY:" || die 'the signing key is not the expected one'
+	gpg -q --batch --export "$ARCH_KEY" >/tmp/arch.gpg
+	echo 'Checking its signature'
+	gpgv -q --keyring /tmp/arch.gpg /tmp/arch.sig "/card/var/tmp/$ARCH_TAR" 2>/tmp/gpgv.log ||
+		{ cat /tmp/gpgv.log >&2; die 'the archive is not signed by Arch Linux ARM'; }
+	echo 'Unpacking it on the card'
+	# Its kernel and firmware are for other devices.
+	bsdtar -xpf "/card/var/tmp/$ARCH_TAR" -C /card --exclude './boot/*' \
+		--exclude './usr/lib/modules/*' --exclude './usr/lib/firmware/*'
+	rm "/card/var/tmp/$ARCH_TAR"
+
+	step 'Getting the packages (about 600 MB)'
+	conf=/card/etc/pacman.conf
+	sed -i 's/^#\?IgnorePkg *=.*/IgnorePkg = linux-aarch64 linux-firmware* mkinitcpio*/' "$conf"
+	grep -qxF 'IgnorePkg = linux-aarch64 linux-firmware* mkinitcpio*' "$conf" || die "$conf has no IgnorePkg line"
+	# Ours come first, so that a patched package is kept over the plain one.
+	awk -v repo="$REPO" '$0 == "[core]" {
+		print "# The Gemini PDA project: packages for this device, and Arch ones with a patch."
+		print "# They are not signed; HTTPS is what protects them.\n[gemini]\nSigLevel = Never"
+		print "Server = " repo "\n" } { print }' "$conf" >"$conf.new"
+	cat "$conf.new" >"$conf"
+	rm "$conf.new"
+	# The same settings, for this Alpine: its own key store, and no helper user.
+	sed -e 's,^Include *= */etc/,Include = /card/etc/,' -e '/^CheckSpace/d' -e '/^DownloadUser/d' \
+		-e '/^DisableSandbox/d' -e 's/^\[options\]/&\nDisableSandbox/' "$conf" >/tmp/pacman.conf
+	pacman-key --gpgdir /tmp/keys --init >/dev/null 2>&1
+	pacman-key --gpgdir /tmp/keys --populate-from /card/usr/share/pacman/keyrings --populate archlinuxarm >/dev/null 2>&1 ||
+		die "Arch Linux ARM's keys could not be read"
+	mkdir -p /card/var/cache/pacman/pkg /card/var/lib/gemini
+	tries=0
+	# shellcheck disable=SC2086 # one word per package
+	until pacman --config /tmp/pacman.conf --root /card --dbpath /card/var/lib/pacman --gpgdir /tmp/keys \
+		--cachedir /card/var/cache/pacman/pkg --arch aarch64 --noconfirm --needed -Syuw $PACKAGES; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 3 ] || die 'the packages could not be downloaded'
+		echo 'Trying again; what is already there is kept.'
+		sleep 5
+	done
+	echo "$PACKAGES" >/card/var/lib/gemini/finish-packages
+	install -m 755 "$here/finish-root" /card/var/lib/gemini/finish-root
+
+	step "Copying this Gemini's firmware"
+	record=
+	[ -f /nvdata/APCFG/APRDEB/WIFI ] && record=/nvdata/APCFG/APRDEB/WIFI
+	# Without a part of it the rest still works; the first start says what is missing.
+	"$here/gemian-firmware" /gemian/data/system.img /card $record ||
+		echo 'Some files are missing. The first start says what will not work without them.'
+
+	step 'Writing the boot image'
+	bsdtar -xf /card/var/cache/pacman/pkg/gemini-boot-*-any.pkg.tar.xz -C /tmp usr/lib/gemini/boot2.img usr/bin/flash-boot2
+	boot2=$(partition mmcblk0 boot2) || die 'boot2 is gone'
+	# The image's own name, in its header, says whether it is one of ours.
+	if [ "$(dd if="$boot2" bs=1 skip=48 count=12 2>/dev/null)" = gemini-obs-P ]; then
+		echo 'boot2 already holds an image of this project; there is nothing to save.'
+	elif [ -e "/gemian$SAVED" ]; then
+		echo "A saved boot2 is already in $SAVED; it is kept."
+	else
+		mkdir -p "/gemian${SAVED%/*}"
+		dd if="$boot2" of="/gemian$SAVED.new" bs=1048576 conv=fsync 2>/dev/null
+		[ "$(sum "$boot2")" = "$(sum "/gemian$SAVED.new")" ] || die 'boot2 could not be saved; it was not changed'
+		mv "/gemian$SAVED.new" "/gemian$SAVED"
+		echo "Saved what boot2 held in $SAVED."
+	fi
+	echo 'Finishing the card'
+	sync
+	umount /card
+	/tmp/usr/bin/flash-boot2 /tmp/usr/lib/gemini/boot2.img "$(sum /tmp/usr/lib/gemini/boot2.img)" ||
+		die "boot2 was not written. Don't start with the side key. Run: sudo ./gemini-install restore"
+	exit 0
+fi
+
+# ---- On Gemian.
+here=$(cd "$(dirname "$0")" && pwd)
+[ "$(id -u)" = 0 ] || die "run it with sudo: sudo $0"
+[ "$(uname -m)" = aarch64 ] && tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -qi '^mediatek,mt6797$' ||
+	die 'this is not a Gemini PDA running Gemian'
+for name in boot2 nvdata linux; do
+	partition mmcblk0 "$name" >/dev/null || die "this Gemini has no single partition named $name"
+done
+
+if [ "${1:-}" = restore ]; then
+	[ -f "$SAVED" ] || die "there is no saved boot2 in $SAVED"
+	"$here/flash-boot2" "$SAVED" "$(sum "$SAVED")"
+	echo 'boot2 is back as it was. You can take the card out.'
+	exit 0
+fi
+[ "$#" -eq 0 ] || die "usage: $0 [restore]"
+
+cat <<'TEXT'
+
+                     Arch Linux on the Gemini PDA
+
+This is unfinished software. You use it at your own risk. It has been tested
+on one Gemini, a Wi-Fi model. It can lose your data, stop working or damage
+your device, and it comes with no warranty and no promise of support. Back up
+your Gemini first. Don't rely on it for calls, alarms or anything important.
+
+It will:
+  - ERASE the microSD card and put the new system on it;
+  - write the boot2 partition, after saving what it holds now.
+Your Gemian stays as it is, and starts as before without the side key.
+
+You need about 1.5 GB of download, the charger connected, and an hour.
+
+TEXT
+printf 'Type yes to go on: '
+read -r answer
+[ "$answer" = yes ] || die 'stopped; nothing was changed'
+
+capacity=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)
+[ "$capacity" -ge 30 ] || die "the battery is at $capacity %. Charge it to 30 % first"
+
+card=
+for disk in /sys/block/mmcblk[1-9]; do
+	[ -e "$disk/size" ] || continue
+	[ -z "$card" ] || die 'there is more than one card'
+	card=${disk##*/}
+done
+[ -n "$card" ] || die 'there is no microSD card in the Gemini'
+size=$(($(cat "/sys/block/$card/size") * 512 / 1000000000))
+[ "$size" -ge 7 ] || die "the card has $size GB; it needs 8 or more"
+if awk -v d="/dev/$card" 'index($1, d) == 1 && ($2 == "/" || $2 == "/home" || $2 == "/usr" || $2 == "/var") {f = 1} END {exit !f}' /proc/mounts ||
+	grep -q "^/dev/$card" /proc/swaps; then
+	die 'Gemian itself is using this card'
+fi
+printf '\nThe card has %s GB and holds now:\n' "$size"
+lsblk -o NAME,SIZE,FSTYPE,LABEL "/dev/$card" || true
+printf '\nEVERYTHING on this card will be lost. Type ERASE to go on: '
+read -r answer
+[ "$answer" = ERASE ] || die 'stopped; nothing was changed'
+for mounted in $(awk -v d="/dev/$card" 'index($1, d) == 1 {print $2}' /proc/mounts); do
+	umount "$mounted" || die "$mounted is in use. Close what uses the card and start again"
+done
+
+# The folder holds no mounts of its own: they are made in a namespace that ends with the work.
+work=$(mktemp -d /var/tmp/gemini-install.XXXXXX)
+trap 'rm -rf --one-file-system "$work"; echo gemini-install 2>/dev/null >/sys/power/wake_unlock || true' EXIT
+trap 'exit 1' INT TERM HUP
+# Gemian would otherwise sleep in the middle of it.
+echo gemini-install 2>/dev/null >/sys/power/wake_lock || true
+step 'Getting Alpine Linux, for its tools'
+if command -v curl >/dev/null; then
+	curl -fsSL --retry 5 -o "$work/$ALPINE" "$ALPINE_URL/$ALPINE"
+else
+	wget -q -O "$work/$ALPINE" "$ALPINE_URL/$ALPINE"
+fi
+[ "$(sum "$work/$ALPINE")" = "$ALPINE_SHA256" ] || die 'the Alpine archive is not the expected one'
+mkdir "$work/root"
+tar -xzpf "$work/$ALPINE" -C "$work/root"
+mkdir "$work/root/installer" "$work/root/gemian" "$work/root/nvdata"
+cp "$here/gemini-install" "$here/finish-root" "$here/gemian-firmware" "$here/archlinuxarm.asc" "$work/root/installer/"
+cp -L /etc/resolv.conf "$work/root/etc/resolv.conf"
+nvdata=$(partition mmcblk0 nvdata)
+export GEMINI_REPO="$REPO"
+# shellcheck disable=SC2016 # expanded by the inner shell
+unshare --mount --propagation private sh -euc '
+	root=$1
+	mount -t proc proc "$root/proc"
+	mount --bind /sys "$root/sys"
+	mount --bind /dev "$root/dev"
+	mount -t tmpfs tmpfs "$root/run"
+	mount --bind / "$root/gemian"
+	# Gemian has nvdata mounted; if not, it is read without changing it.
+	if grep -q " /nvdata " /proc/mounts; then
+		mount --bind /nvdata "$root/nvdata"
+		mount -o remount,bind,ro "$root/nvdata"
+	else
+		mount -t ext4 -o ro,noload "$2" "$root/nvdata" || true
+	fi
+	exec chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM="$TERM" \
+		GEMINI_REPO="$GEMINI_REPO" /bin/sh /installer/gemini-install --inside "/dev/$3"
+' sh "$work/root" "$nvdata" "$card"
+
+cat <<'TEXT'
+
+Done. To start the new system:
+  1. power the Gemini off;
+  2. hold the silver side key, switch the Gemini on with Esc, and keep the side
+     key held until the screen shows text;
+  3. leave the charger connected. The first start installs the packages, which
+     takes about half an hour, and then asks a few questions.
+
+Without the side key, Gemian starts as before.
+To undo: start Gemian and run: sudo ./gemini-install restore
+Keep this folder for that.
+TEXT

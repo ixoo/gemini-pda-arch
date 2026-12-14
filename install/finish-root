@@ -1,0 +1,75 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Finishes the card's system at its first start, from the boot image's RAM root, in a chroot
+# with nothing else running. gemini-install left the packages in pacman's cache, checked
+# against Arch Linux ARM's keys, so this needs no network. Stopped halfway, it can run again;
+# at the end it removes itself, and the boot goes on.
+set -euo pipefail
+export PATH=/usr/bin LANG=C
+cd /
+# The kernel's own /dev lacks it; bash and packages' scripts use it, and udev makes the same.
+[ -e /dev/fd ] || ln -s /proc/self/fd /dev/fd
+read -ra packages </var/lib/gemini/finish-packages
+conf=/run/pacman.conf
+# Each package is still compared with the SHA-256 in pacman's own lists. The signatures were
+# checked at the download: this system has no key store yet, and one needs the right date.
+sed -e 's/^SigLevel.*/SigLevel = Never/' -e '/^DownloadUser/d' /etc/pacman.conf >"$conf"
+rm -f /var/lib/pacman/db.lck
+needed=(--needed)
+started=/var/lib/gemini/finish-started
+if [ -e "$started" ]; then
+	# The power went during an earlier try. pacman's record of the package it was at is incomplete,
+	# and files written just before may be empty: install again all that was downloaded.
+	for entry in /var/lib/pacman/local/*/; do
+		[ -s "$entry/desc" ] && [ -e "$entry/files" ] || rm -rf "$entry"
+	done
+	for file in /var/cache/pacman/pkg/*.pkg.tar.*; do
+		[[ "$file" != *.sig ]] && [ -e "$file" ] || continue
+		file=${file##*/}
+		file=${file%.pkg.tar.*}
+		packages+=("${file%-*-*-*}")
+	done
+	needed=()
+fi
+touch "$started"
+sync
+pac() { pacman --config "$conf" --noconfirm --noprogressbar "$@"; }
+
+# The archive's kernel, its firmware and what builds its boot image are for other devices.
+mapfile -t remove < <(pacman -Qq | grep -E '^(linux-aarch64|linux-firmware.*|mkinitcpio.*)$' || true)
+[ "${#remove[@]}" -eq 0 ] || pac -Rdd "${remove[@]}" >/dev/null 2>&1
+pac -Su "${needed[@]}" --overwrite '*' "${packages[@]}"
+
+systemctl enable -q gemini-modules.service gemini-audio.service gemini-display.service \
+	gemini-wifi.service gemini-firstboot.service iwd.service systemd-pstore.service bluetooth.service \
+	gpsd.socket
+# bluetoothd runs from boot so Noctalia sees the adapter, but bluez powers every adapter it
+# finds unless AutoEnable is false; the user turns the radio on.
+# bluez owns main.conf and has no drop-in directory, so the file is edited.
+sed -i 's/^#\?AutoEnable=.*/AutoEnable=false/' /etc/bluetooth/main.conf
+grep -qx 'AutoEnable=false' /etc/bluetooth/main.conf
+# Until the first start's questions are answered; firstboot moves on to the desktop.
+systemctl set-default -q multi-user.target
+
+# No known password and no way in from outside: root locked, the archive's own user removed,
+# and SSH off until its owner turns it on.
+passwd -q -l root
+if id alarm >/dev/null 2>&1; then userdel -r alarm 2>/dev/null || true; fi
+systemctl disable -q sshd.service
+systemctl mask -q sshd.service
+rm -f /etc/ssh/ssh_host_*
+# gemini-firstboot asks on the screen; systemd's own asks on the serial port.
+systemctl mask -q systemd-firstboot.service
+echo uninitialized >/etc/machine-id
+rm -f /var/lib/systemd/random-seed
+# The archive's LANG=C makes foot warn and fall back; C.UTF-8 needs no locale-gen.
+echo LANG=C.UTF-8 >/etc/locale.conf
+mkdir -p /usr/lib/modules
+line='PARTLABEL=gemini-arch / ext4 rw,noatime 0 1'
+grep -qxF "$line" /etc/fstab || echo "$line" >>/etc/fstab
+
+# What is installed has to be on the card before its packages go.
+sync
+rm -f /var/cache/pacman/pkg/*
+rm -f /var/lib/gemini/finish-packages /var/lib/gemini/finish-started /var/lib/gemini/finish-root
+echo 'The packages are installed.'

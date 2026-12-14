@@ -1,26 +1,29 @@
 #!/bin/busybox sh
 # SPDX-License-Identifier: MIT
 # shellcheck shell=dash
-# The release RAM root's init (docs/RELEASE_READINESS.md), from the station's. It differs
-# in three ways: Gemian's linux partition is mounted read-only, no radio starts without
-# the tester's files (radio-start), and the display stays on the loader's framebuffer.
-# Nothing here holds the boot: a failed step is recorded in /run/station/status and
-# the rest runs. The release config has no /dev/mem, /dev/i2c or debugfs, and nothing
-# here or in this image's scripts uses them.
+# The public boot image's init. It starts the system on the microSD card and never writes to
+# the Gemini's own storage, which it sets read-only before anything else. With no card, or
+# with a key held, it stays in a small shell on the screen. Nothing here uses the network.
+#
+# Two files on the card change what it loads, for a Gemini that does not get through a start:
+#   /etc/gemini/no-cpufreq  no CPU frequency scaling, and no A72s either
+#   /etc/gemini/no-a72      the eight A53s only
+# The held key is looked at before those are loaded, so the shell can always be reached.
+#
+# The CPU and handover steps are the development station's (../initramfs/init).
 export PATH=/bin
 bb=/bin/busybox
 $bb mount -t devtmpfs -o nosuid,mode=0755 devtmpfs /dev
 $bb mount -t proc -o nosuid,nodev,noexec proc /proc
 $bb mount -t sysfs -o nosuid,nodev,noexec sysfs /sys
-$bb mkdir -p /dev/pts /run /tmp /mnt/data
+$bb mkdir -p /dev/pts /run /tmp /card
 $bb mount -t devpts -o nosuid,noexec,mode=0620 devpts /dev/pts
 $bb mount -t tmpfs -o nosuid,nodev,mode=0755 tmpfs /run
 $bb mkdir -p /run/station
 status() { $bb echo "$*" >>/run/station/status; }
+say() { $bb printf '%s\n' "$*" >/dev/tty1; }
 $bb --install -s /bin
-# The initramfs root is tmpfs when the kernel has it; cap it at 1 GiB.
 if $bb mount -o remount,size=1g /; then status root=tmpfs-1g; else status root=unbounded; fi
-status "cpus_online=$($bb cat /sys/devices/system/cpu/online)"
 status "release=$($bb uname -r)"
 status "boot_id=$($bb cat /proc/sys/kernel/random/boot_id)"
 # The charging guard is built into the charger driver; nothing else stops charging below 60 C.
@@ -28,52 +31,218 @@ if [ -e /sys/class/power_supply/bq25890-charger-0/charge_control_end_threshold ]
     status charge-guard=bound
 else
     status charge-guard=MISSING
-    $bb echo "station: charge-guard=MISSING, charging is unguarded" >/dev/kmsg
+    $bb echo "charge-guard=MISSING, charging is unguarded" >/dev/kmsg
 fi
-# The kernel's thermal zones (built in): the SoC with its trips and armed
-# hardware reset, and the battery NTC with its critical trip.
-for zone in /sys/class/thermal/thermal_zone*; do
-    [ -d "$zone" ] && status "zone=$($bb cat "$zone/type") temp=$($bb cat "$zone/temp" 2>/dev/null)"
-done
-# Gemian's linux partition, found by its GPT name, never by number. Read-only, and
-# noload so that an unclean journal is never replayed onto the partition. The device
-# goes read-only first: a read-only ext4 mount still clears an orphan list on disk,
-# unless the device itself refuses writes.
-data=
+$bb chvt 1
+$bb loadkmap </etc/gemini-us.bkeymap
+# A fixed console cursor: the flag is fbcon's own, so it stays through the handover.
+$bb echo 0 >/sys/class/graphics/fbcon/cursor_blink
+
+# The Gemini's own storage, read-only: the disk and each partition.
 waited=0
-while [ "$waited" -lt 30 ]; do
-    data=
-    count=0
-    for uevent in /sys/class/block/mmcblk0p*/uevent; do
-        [ -f "$uevent" ] || continue
-        if $bb grep -qx PARTNAME=linux "$uevent"; then
-            data=/dev/$($bb sed -n 's/^DEVNAME=//p' "$uevent")
-            count=$((count + 1))
-        fi
-    done
-    [ "$count" -eq 1 ] && break
+while ! [ -e /sys/class/block/mmcblk0 ] && [ "$waited" -lt 10 ]; do
     $bb sleep 1
     waited=$((waited + 1))
 done
-if [ "$count" -ne 1 ]; then
-    status "data=not-found count=$count"
-elif ! $bb blockdev --setro "$data"; then
-    status "data=setro-failed device=$data"
-elif $bb mount -t ext4 -o ro,noload,nosuid,nodev,noexec "$data" /mnt/data; then
-    status "data=mounted-ro device=$data"
+emmc=read-only
+for disk in /sys/class/block/mmcblk0 /sys/class/block/mmcblk0p*; do
+    [ -e "$disk/dev" ] || continue
+    $bb blockdev --setro "/dev/${disk##*/}" || emmc=failed
+done
+status "emmc=$emmc"
+
+# The card's system: exactly one partition named gemini-arch, off the Gemini's own storage.
+# It starts only on a normal start, since LK leaves lk, nvram and boot writable in the other
+# modes; and not if a key is held while the image starts. There is no wait for one: a held
+# key repeats, so its characters are queued on the console by now. Shift, Ctrl, Fn and the
+# side key give none.
+new=/newroot
+card=
+waited=0
+while :; do
+    card=
+    count=0
+    for uevent in /sys/class/block/*/uevent; do
+        case $uevent in /sys/class/block/mmcblk0*) continue ;; esac
+        if $bb grep -qx PARTNAME=gemini-arch "$uevent"; then
+            card=/dev/$($bb sed -n 's/^DEVNAME=//p' "$uevent")
+            count=$((count + 1))
+        fi
+    done
+    [ "$count" -ge 1 ] && break
+    # Wait up to 5 s for a card that is present but not yet partitioned.
+    [ "$waited" -ge 5 ] && break
+    set -- /sys/class/mmc_host/mmc1/mmc1:*
+    [ "$waited" -ge 1 ] && ! [ -e "$1" ] && break
+    $bb sleep 1
+    waited=$((waited + 1))
+done
+mode=$($bb od -A n -t u4 -j 8 -N 4 /sys/firmware/devicetree/base/chosen/atag,boot 2>/dev/null | $bb tr -d ' ')
+# -t 0 would miss the queued characters: it looks before read leaves line mode.
+held=
+# shellcheck disable=SC3045 # busybox ash has read -t and -n
+read -r -t 0.001 -n 1 _ </dev/tty1 && held=1
+start=
+if [ "$count" -eq 0 ]; then
+    status card=none
+    say 'No card with a Gemini system was found.'
+elif [ "$count" -ne 1 ]; then
+    status "card=refused count=$count"
+    say 'More than one Gemini system was found. Leave only one card in.'
+elif [ "$mode" != 0 ]; then
+    status "card=refused boot-mode=${mode:-unknown}"
+    say 'This is not a normal start. Power off and start again with the side key.'
+elif [ "$emmc" != read-only ]; then
+    status card=refused emmc-writable
+    say "The Gemini's own storage could not be made read-only."
+elif [ -n "$held" ]; then
+    status card=left-for-the-shell
+    say 'A key was held: staying in the shell.'
 else
-    status "data=mount-failed device=$data"
+    $bb mkdir -p "$new"
+    if $bb mount -t ext4 -o ro "$card" "$new"; then
+        start=1
+    else
+        status "card=mount-failed device=$card"
+        say "The card's system could not be opened."
+    fi
 fi
-# The lid policy (backlight off, keyboard inhibited while closed).
-if $bb insmod "/lib/modules/$($bb uname -r)/gemini-lid.ko"; then status lid=gemini-lid; else status lid=insmod-failed; fi
-# Off unless the tester supplied a country and firmware.
-status "radio=$(/bin/radio-start)"
-# Audio, quiet until a stream runs.
-status "audio=$(/bin/audio-start)"
-# A fixed console cursor: the flag is fbcon's own, so it stays through the handover.
-$bb echo 0 >/sys/class/graphics/fbcon/cursor_blink
-# The station skips a native display load that never finished, with a marker on the data
-# partition. Read-only, there's no marker and a hang could recur on every boot, so
-# simplefb stays. display-start moves over by hand.
-status display=loader-framebuffer
+
+modules=/lib/modules/$($bb uname -r)
+if [ -n "$start" ] && ! [ -e "$new/etc/gemini/no-cpufreq" ]; then
+    # The A72s load before the CPU frequency modules, because the cluster clock driver keeps
+    # the words it finds at its probe and bringing the A72s up changes some of them. Both go
+    # down again below; gemini-base's cpu-profile brings them back on the charger.
+    if [ -e "$new/etc/gemini/no-a72" ]; then
+        status a72=off
+    elif $bb insmod "$modules/mt6797-a72.ko"; then
+        status "a72=loaded cpus=$($bb cat /sys/devices/system/cpu/online)"
+    else
+        status a72=failed
+    fi
+    # The rail providers, the cluster clocks, then the policies and the CCI.
+    result=loaded
+    for module in da9213-legacy-regulator mt6797-vsram-regulator clk-mt6797-mcusys \
+                  cpufreq-dt mtk-cci-devfreq; do
+        ko=$modules/$module.ko
+        [ -e "$ko" ] || continue
+        # With no CPU policy, the CCI is VPROC1's only consumer; skip it.
+        if [ "$module" = mtk-cci-devfreq ] &&
+           ! [ -e /sys/devices/system/cpu/cpufreq/policy0 ]; then
+            $bb rmmod cpufreq_dt 2>/dev/null
+            result=failed-no-policy
+            break
+        fi
+        if $bb insmod "$ko"; then
+            result="$result,$module"
+        else
+            result="failed-at-$module"
+            break
+        fi
+    done
+    # A CCI probe can defer and still load. Unbound, nothing keeps VPROC1 up for
+    # the CCI's boot rate, so unload the policies while they hold their first point.
+    if [ "${result#failed}" = "$result" ] && [ -e /proc/device-tree/cci ] &&
+       ! [ -e /sys/bus/platform/drivers/mtk-ccifreq/cci ]; then
+        $bb rmmod mtk_cci_devfreq 2>/dev/null
+        $bb rmmod cpufreq_dt 2>/dev/null
+        result=failed-cci-unbound
+    fi
+    # Park the A72s before schedutil raises any rate, held at their lowest point for when
+    # they come back, and also if scaling failed: a start on battery with ten cores on lost
+    # power. CPU9 goes first; the driver takes CPU8 back first.
+    if [ "$($bb cat /sys/devices/system/cpu/online)" != 0-7 ]; then
+        (
+            cd /sys/devices/system/cpu || exit 1
+            [ -e cpufreq/policy8 ] &&
+                $bb cat cpufreq/policy8/cpuinfo_min_freq >cpufreq/policy8/scaling_max_freq
+            echo 0 >cpu9/online && echo 0 >cpu8/online
+        ) 2>/dev/null && result="$result,a72-parked"
+    fi
+    if [ "${result#failed}" = "$result" ]; then
+        # If they would not park, cap the CPUs to the battery's headroom: all ten loaded
+        # on a low cell reached the PMIC's 2.70 V cut-off
+        # (experiments/2026-11-01-mt6797-all-cores, T4b). It loads before
+        # schedutil, and until the gauge's first headroom, about 20 s in, it caps
+        # as for 1 A: three boots at 16 % lost power uncapped in that gap.
+        ko=$modules/battery-headroom.ko
+        if [ "$($bb cat /sys/devices/system/cpu/online)" != 0-7 ] && [ -e "$ko" ] &&
+           [ -e /sys/devices/system/cpu/cpufreq/policy8 ]; then
+            if $bb insmod "$ko" charger=bq25890-charger-0 fallback_ua=1000000; then
+                result="$result,battery-headroom"
+            else
+                result="$result,battery-headroom-failed"
+            fi
+        fi
+        # schedutil on every policy, whatever the image's default governor.
+        for policy in /sys/devices/system/cpu/cpufreq/policy*; do
+            [ -e "$policy/scaling_governor" ] && $bb echo schedutil >"$policy/scaling_governor" 2>/dev/null
+        done
+        # At the default 804 us, sugov:0 ran back to back during video
+        # (A53 DVFS V12). 10 ms halves its work again at nearly the same
+        # ramp to full speed (V12f).
+        $bb echo 10000 >/sys/devices/system/cpu/cpufreq/schedutil/rate_limit_us 2>/dev/null
+        # Power allocator on the SoC zone; it refuses to bind, and step-wise stays,
+        # unless every cooling device on the control trip has an energy model.
+        for zone in /sys/class/thermal/thermal_zone*; do
+            [ "$($bb cat "$zone/type" 2>/dev/null)" = soc-thermal ] || continue
+            $bb echo power_allocator >"$zone/policy" 2>/dev/null || continue
+            result="$result,power_allocator"
+            # Binding estimates the PID gains from sustainable-power; those
+            # oscillate about 9 C around 75 C. These held it within 3.4 C
+            # (experiments/2026-11-08-mt6797-a53-dvfs).
+            for gain in k_po=60 k_pu=60 k_i=10 integral_cutoff=3000; do
+                $bb echo "${gain#*=}" >"$zone/${gain%%=*}" 2>/dev/null
+            done
+        done
+    fi
+    status "cpufreq=$result"
+fi
+
+# The first start after gemini-install: it left the packages on the card, and this kernel can
+# run them, which Gemian's cannot. finish-root removes itself when it is done. Stopped halfway,
+# it starts over.
+finish=/var/lib/gemini/finish-root
+if [ -n "$start" ] && [ -x "$new$finish" ]; then
+    say 'Finishing the installation. This takes a while; keep the charger connected.'
+    if $bb mount -o remount,rw "$new" &&
+       $bb mount -t proc proc "$new/proc" && $bb mount -t sysfs sysfs "$new/sys" &&
+       $bb mount --bind /dev "$new/dev" && $bb mount -t tmpfs tmpfs "$new/run" &&
+       $bb chroot "$new" "$finish" </dev/tty1 >/dev/tty1 2>&1; then
+        status finish=done
+    else
+        status finish=failed
+        start=
+        say 'The installation did not finish. Power off and start again to repeat it.'
+    fi
+    $bb sync
+    for fs in run dev sys proc; do $bb umount "$new/$fs"; done
+    if ! $bb mount -o remount,ro "$new"; then
+        status finish=remount-failed
+        start=
+    fi
+fi
+
+if [ -n "$start" ]; then
+    # An absolute link is resolved inside the new root; a relative one,
+    # as Arch has, resolves there anyway.
+    target=$($bb readlink "$new/sbin/init") || target=
+    case $target in /*) check=$new$target ;; *) check=$new/sbin/init ;; esac
+    if ! [ -x "$check" ]; then
+        status card=refused-no-init
+    elif ! $bb mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs "$new/usr/lib/modules" ||
+         ! $bb cp -a "$modules" "$new/usr/lib/modules/"; then
+        status card=modules-failed
+    else
+        status "card=handover device=$card"
+        say "Starting the system on $card."
+        for fs in /dev /proc /sys /run; do
+            $bb mount --move "$fs" "$new$fs"
+        done
+        exec $bb switch_root "$new" /sbin/init
+    fi
+    $bb umount "$new/usr/lib/modules" 2>/dev/null
+    say "The card's system could not be started."
+fi
+$bb umount "$new" 2>/dev/null
 exec $bb init

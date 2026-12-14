@@ -8,7 +8,32 @@
 # A marker, not ConditionFirstBoot, so an interrupted run asks again next boot.
 set -u
 state=/var/lib/gemini
-echo "Gemini first boot."
+cat <<'TEXT'
+
+Welcome to Arch Linux on the Gemini PDA.
+
+This is unfinished software. You use it at your own risk. It has been tested on one
+Gemini. It can lose your data, stop working or damage your device, and it comes with
+no warranty and no promise of support. Don't rely on it for calls, alarms or anything
+important.
+
+TEXT
+read -r -p "Press Enter to accept this and go on, or type off to switch off: " answer
+[ "$answer" != off ] || { systemctl poweroff; sleep 60; }
+echo
+# What cannot work without its file from the Gemini's own system (install/gemian-firmware).
+firmware=/usr/lib/firmware/mediatek/mt6797
+lacks() { # WHAT FILE...
+    local what=$1 file
+    shift
+    for file; do
+        [ -e "$firmware/$file" ] || { echo "Without $file: no $what."; return; }
+    done
+}
+lacks "Wi-Fi, Bluetooth, FM or GPS" ROMv3_patch_1_0_hdr.bin ROMv3_patch_1_1_hdr.bin WIFI_RAM_CODE_6797 WIFI.storage
+lacks "FM radio" mt6631_fm_v1_patch.bin mt6631_fm_v1_coeff.bin
+lacks "GPS" gnss_dsp_6797.bin
+lacks "deep sleep, so the battery empties faster while it sleeps" pcm_suspend.bin pcm_sodi.bin
 # The keyboard layout first, so everything typed after it, passwords included, types
 # the same here, on the console later and in Umbriel: one of Gemian's Gemini layouts,
 # loaded on this console at once and kept for the console and for Umbriel. Two-group
@@ -41,11 +66,14 @@ echo "$host" >/etc/hostname
 echo "$host" >/proc/sys/kernel/hostname
 while :; do
     read -r -p "User name: " user
-    [[ "$user" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] && ! id "$user" >/dev/null 2>&1 && break
-    echo "Use lower case letters, digits, _ or -, for a new user."
+    [[ "$user" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "Use lower case letters, digits, _ or -."; continue; }
+    uid=$(id -u "$user" 2>/dev/null) || break
+    # An interrupted first start has already made this user.
+    [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] && break
+    echo "The system uses that name itself; choose another."
 done
 # video: hardware video decoding, also from a remote session (dma-heap.rules).
-useradd -m -G wheel,video "$user"
+id "$user" >/dev/null 2>&1 || useradd -m -G wheel,video "$user"
 until passwd "$user"; do :; done
 # The country stays here: nothing transmits until one is set, and Noctalia doesn't set it.
 read -r -p "Wi-Fi country, two letters (empty keeps Wi-Fi off): " country
@@ -69,3 +97,7 @@ echo "Ctrl+Alt+T a terminal, Ctrl+Alt+Q closes a window, Ctrl+Alt+N picks a Wi-F
 echo "Ctrl+Alt+I lists the rest, Ctrl+Alt+Backspace leaves the session, Ctrl+Alt+Tab goes"
 echo "to a text console; with Shift, use the right Shift key;"
 echo "on a console, Alt+Left/Right or Ctrl+Alt+1 to 0 switch consoles."
+echo
+echo "Without the side key, the Gemini starts its own system, as before."
+echo "Updates: sudo pacman -Syu, and after a new gemini-boot: sudo gemini-boot"
+read -r -p "Press Enter to start the desktop. " _
