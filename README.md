@@ -6,7 +6,7 @@
 
 This repository builds the Arch Linux ARM system for the Gemini PDA, a 2018 pocket computer with a
 keyboard and a MediaTek MT6797 chip. It runs on a mainline Linux kernel, with the Umbriel compositor
-and the Noctalia desktop.
+and the Noctalia desktop. [pdalinux.com](https://pdalinux.com) shows it.
 
 [What works and what doesn't](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/HARDWARE_SUPPORT.md),
 the device facts and the safety rules are in [gemini-pda-mainline](https://github.com/ixoo/gemini-pda-mainline).
