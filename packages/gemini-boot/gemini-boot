@@ -27,8 +27,9 @@ id=$(od -An -v -tx1 /sys/kernel/notes | tr -d ' \n' | sed -n 's/.*04000000140000
 runs() {
 	local dev
 	[ -n "$id" ] && dev=$(device "$1") && [ "$(head -c 8 "$dev" | tr -d '\0')" = 'ANDROID!' ] || return 1
+	# grep takes lines, and an ID can hold a line break: both sides get another byte for it.
 	tail -c "+$(($(number "$dev" 36) + 1))" "$dev" | head -c "$(number "$dev" 8)" | gzip -dc 2>/dev/null |
-		LC_ALL=C grep -qaP "$(sed 's/../\\x&/g' <<<"$id")"
+		tr '\n' '\001' | LC_ALL=C grep -qaP "$(sed 's/../\\x&/g; s/\\x0a/\\x01/g' <<<"$id")"
 }
 
 record=/etc/gemini/boot-partitions
