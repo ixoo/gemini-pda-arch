@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Writes the installed boot image to this system's boot partition, after an update of the
-# gemini-boot package.
+# Writes the installed boot image to this system's boot partition. pacman runs it, through
+# boot-update, after each update of the gemini-boot package.
 # usage: sudo gemini-boot [boot2|boot3]
 # Without a name it writes the partition that holds the running kernel, or else the one that
 # gemini-install wrote down. It stops when those two differ, or when it knows neither. With a
-# name it writes that one; what another system had there is saved first.
+# name it writes that one; what another system had there is saved first. The image that the
+# running kernel came from is kept as /var/lib/gemini/boot-previous.img.
 # The kernel's modules come from the image, so a new kernel needs nothing else. To go back to
 # what it held before this system, start Gemian and run: sudo ./gemini-install restore
 set -eu
@@ -14,8 +15,6 @@ usage() { echo 'usage: sudo gemini-boot [boot2|boot3]' >&2; exit 2; }
 [ "$#" -le 1 ] || usage
 case ${1-boot2} in boot2 | boot3) ;; *) usage ;; esac
 [ "$(id -u)" = 0 ] || { echo 'gemini-boot: run it with sudo' >&2; exit 2; }
-capacity=$(cat /sys/class/power_supply/battery/capacity)
-[ "$capacity" -ge 30 ] || die "the battery is at $capacity %; charge it to 30 % first"
 
 device() {
 	local uevent
@@ -64,14 +63,33 @@ if [ "$target" != "$running" ] && [ "$target" != "$ours" ]; then
 fi
 
 image=/usr/lib/gemini/boot2.img
+state=/var/lib/gemini
 sum=$(sha256sum "$image")
-flash-boot2 "$image" "${sum%% *}" "$target"
+dev=$(device "$target") || die "there is no $target"
+if cmp -s "$image" "$dev"; then
+	result='already has this boot image'
+else
+	result='has the new boot image, used from the next start'
+	capacity=$(cat /sys/class/power_supply/battery/capacity)
+	[ "$capacity" -ge 30 ] || die "the battery is at $capacity %; charge it to 30 % first"
+	# Only an image that has started is worth keeping, not one that was replaced before its first start.
+	if runs "$target"; then
+		mkdir -p "$state"
+		dd if="$dev" of="$state/boot-previous.new" bs=1048576 conv=fsync 2>/dev/null && cmp -s "$dev" "$state/boot-previous.new" ||
+			{ rm -f "$state/boot-previous.new"; die "the boot image in use could not be saved; nothing was changed"; }
+		mv "$state/boot-previous.new" "$state/boot-previous.img"
+	fi
+	# Neither Ctrl-C nor a closed terminal may stop the write halfway.
+	trap '' INT HUP TERM
+	flash-boot2 "$image" "${sum%% *}" "$target"
+fi
 if [ "$target" != "$ours" ]; then
 	mkdir -p "${record%/*}"
 	echo "$target ${gemian:-unknown}" >"$record"
 fi
+rm -f "$state/boot-pending"
 case $target in
 boot2) keys='hold the side key, press Esc until the Gemini vibrates, and keep holding the side key' ;;
 boot3) keys='hold the side key and Esc together' ;;
 esac
-echo "$target has the new boot image, used from the next start: $keys."
+echo "$target $result: $keys."

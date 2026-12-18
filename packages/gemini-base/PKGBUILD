@@ -3,7 +3,7 @@
 # Built by card/build-packages.sh, which stages the boot image's audio-start and display-start
 # here, so each file has one copy in the repository.
 pkgname=gemini-base
-pkgver=93
+pkgver=94
 pkgrel=1
 pkgdesc='Gemini PDA boot-time setup: modules, audio, display, Wi-Fi country, first boot, Umbriel and Noctalia session'
 arch=('aarch64')
@@ -21,6 +21,8 @@ makedepends=('perl' 'kbd' 'xkeyboard-config' 'gcc' 'systemd-libs' 'pango' 'pkgco
 # from the directories beside this one; the rest comes from Arch Linux ARM.
 depends=('kmod' 'openssl' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbriel' 'noctalia' 'upower' 'alsa-ucm-conf' 'pipewire' 'wireplumber' 'pipewire-pulse' 'pipewire-alsa' 'mesa' 'foot' 'ttf-dejavu'
          'cpupower'
+         # first-login's notes.
+         'libnotify'
          # Bluetooth: finish-root enables bluetooth.service with AutoEnable=false, so the
          # radio stays off until the owner turns it on.
          'bluez' 'bluez-utils'

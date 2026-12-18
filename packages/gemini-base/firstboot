@@ -114,5 +114,5 @@ echo "to a text console; with Shift, use the right Shift key;"
 echo "on a console, Alt+Left/Right or Ctrl+Alt+1 to 0 switch consoles."
 echo
 "$apply" starts | sed 's/\t/: /'
-echo "Updates: sudo pacman -Syu, and after a new gemini-boot: sudo gemini-boot"
+echo "Updates: sudo pacman -Syu"
 read -r -p "Press Enter to start the desktop. " _

@@ -1,0 +1,9 @@
+[Trigger]
+Type = Path
+Operation = Upgrade
+Target = usr/lib/gemini/boot2.img
+
+[Action]
+Description = Writing the new boot image...
+When = PostTransaction
+Exec = /usr/lib/gemini/boot-update

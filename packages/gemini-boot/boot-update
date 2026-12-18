@@ -1,0 +1,33 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# After an update of gemini-boot, from its pacman hook: writes the new boot image and says so on
+# the desktop. If it was not written, boot-pending makes every login say it again, until
+# gemini-boot succeeds.
+pending=/var/lib/gemini/boot-pending
+notify() {
+	local bus uid
+	for bus in /run/user/*/bus; do
+		[ -S "$bus" ] || continue
+		uid=${bus#/run/user/}
+		uid=${uid%/bus}
+		timeout 5 runuser -u "$(id -nu "$uid")" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
+			gdbus call --session --dest org.freedesktop.Notifications \
+			--object-path /org/freedesktop/Notifications \
+			--method org.freedesktop.Notifications.Notify gemini 0 system-software-update \
+			"$1" "$2" '[]' '{}' 0 >/dev/null 2>&1
+	done
+}
+mkdir -p "${pending%/*}"
+touch "$pending"
+if out=$(gemini-boot 2>&1); then
+	echo "$out"
+	case $out in
+	*' already has this boot image: '*) ;;
+	*) notify 'New kernel installed' "Switch off and start again to use it. ${out##*$'\n'}" ;;
+	esac
+else
+	echo "$out" >&2
+	echo 'The new kernel is not in use yet. To write it: sudo gemini-boot' >&2
+	why=${out##*$'\n'}
+	notify 'The new kernel is not in use yet' "${why#gemini-boot: }. To write it, run: sudo gemini-boot"
+fi

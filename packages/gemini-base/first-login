@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# Once per user, at the first login, from Umbriel's autostart (owner, 2026-11-08). Each
+# At each login, from Umbriel's autostart. First, what is done once per user (owner, 2026-11-08). Each
 # step leaves its own marker; a failed step leaves none, so the next login tries again.
 state=${XDG_STATE_HOME:-$HOME/.local/state}/gemini
 mkdir -p "$state"
@@ -52,4 +52,27 @@ if [ ! -e "$state/noctalia-power-linked" ]; then
             ln -s /usr/share/gemini/noctalia/10-gemini-power.toml "$nc/10-gemini-power.toml" &&
             touch "$state/noctalia-power-linked"
     fi
+fi
+
+# What to know about updates, at every login (owner, 2026-12-18): a kernel that could not be
+# written, and once a week, that the last full update is more than a week old. No timer and no
+# network, so it never wakes the Gemini.
+tell() {
+    tries=0
+    until notify-send -a Gemini -i system-software-update "$1" "$2" 2>/dev/null || [ "$tries" -ge 20 ]; do
+        sleep 1
+        tries=$((tries + 1))
+    done
+    [ "$tries" -lt 20 ]
+}
+[ ! -e /var/lib/gemini/boot-pending ] ||
+    tell 'The new kernel is not in use yet' 'To write it, run: sudo gemini-boot'
+last=$(sed -n 's/^\[\([^]]*\)\] \[PACMAN\] starting full system upgrade$/\1/p' /var/log/pacman.log 2>/dev/null | tail -n 1)
+[ -n "$last" ] && last=$(date -d "$last" +%s 2>/dev/null) || exit 0
+now=$(date +%s)
+told=$(stat -c %Y "$state/update-told" 2>/dev/null || echo 0)
+week=604800
+if [ "$((now - last))" -gt "$week" ] && [ "$((now - told))" -gt "$week" ]; then
+    tell "Last updated $(((now - last) / 86400)) days ago" 'To update, run: sudo pacman -Syu' &&
+        touch "$state/update-told"
 fi

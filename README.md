@@ -70,11 +70,22 @@ error twice, start Gemian and run the installer again.
 **To undo it**, start Gemian and run `sudo ./gemini-install restore` in the same folder. It puts back
 what the boot partition held.
 
-**To update**, run `sudo pacman -Syu`. When that brings a new `gemini-boot`, run `sudo gemini-boot` to
-write the new boot image.
+**To update**, run `sudo pacman -Syu`. When that brings a new kernel, it also writes the new boot image, and a
+note on the desktop asks you to start again. Keep the Gemini on until `pacman` is done. Where it can't write
+it, for instance with the battery below 30 %, the note says why; run `sudo gemini-boot` later.
 
 It writes the partition that this system runs from. To use the other one, name it: `sudo gemini-boot boot3`.
 It saves what that one holds first, and never replaces the Gemian that the installer found.
+
+**If a new kernel doesn't start**, go back to the one before it. It is on the card, as
+`/var/lib/gemini/boot-previous.img`. Start Gemian and run there, with `boot3` if you chose that one:
+
+```sh
+sudo mkdir -p /mnt/arch
+sudo mount /dev/mmcblk1p1 /mnt/arch
+cd /mnt/arch/var/lib/gemini
+sudo sh /mnt/arch/usr/bin/flash-boot2 boot-previous.img "$(sha256sum boot-previous.img | cut -d' ' -f1)" boot2
+```
 
 The card has no known password and no SSH server running. To start one, now and at every start, run
 `sudo systemctl enable --now sshd`.
