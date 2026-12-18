@@ -18,10 +18,16 @@ alpine=busybox-$version-alpine.tar.gz
 aports=$(mktemp -d)
 trap 'rm -rf "$aports"' EXIT
 git init -q --bare "$aports"
-for attempt in 1 2 3; do
-	git -C "$aports" fetch -q --depth 1 --filter=blob:none https://github.com/alpinelinux/aports.git "$commit" && break
-	[ "$attempt" -lt 3 ] && sleep 20
-done
+fetch() { "$@" git -C "$aports" fetch -q --depth 1 --filter=blob:none https://github.com/alpinelinux/aports.git "$commit"; }
+if ! fetch; then
+	# Seen on GitHub's machines, as root only so far: say what the connection does, and try as the caller.
+	getent ahosts github.com >&2 || true
+	curl -sS -o /dev/null -w 'curl as root: %{remote_ip} %{http_code}\n' https://github.com/ >&2 || true
+	git config --list --show-origin | grep -iE 'proxy|insteadof|http\.' >&2 || true
+	chown -R "${SUDO_USER:-root}" "$aports"
+	fetch runuser -u "${SUDO_USER:-root}" --
+	chown -R root "$aports"
+fi
 git -C "$aports" remote add origin https://github.com/alpinelinux/aports.git
 git -C "$aports" config remote.origin.promisor true
 git -C "$aports" archive --format=tar.gz --prefix=aports/ -o "$out/$alpine" "$commit" main/busybox
