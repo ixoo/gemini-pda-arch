@@ -1,14 +1,15 @@
 Arch Linux ARM on a microSD card for the Gemini PDA, with a mainline Linux 7.3.8 kernel and a Wayland desktop. Your Gemian stays as it is.
 
-**Already installed?** Run `sudo pacman -Syu`, then `sudo gemini-boot`, and start again with the keys it shows.
+**Already installed?** Run `sudo pacman -Syu`. From this release on, that writes a new kernel too. When it says so, switch off and start again with the keys it shows.
 
 ## New
 
-- **An alarm wakes the Gemini from sleep.** Until now it slept on until you woke it. It wakes about a second after the time that a program has set in the clock (RTC). On the charger the Gemini doesn't sleep deeply, as before.
-- **`gemini-boot` finds the right boot partition by itself:** the one that holds the running kernel, or else the one that the installer wrote down. When those differ, or neither is known, it stops instead of taking `boot2`.
-- **You can move to the other partition:** `sudo gemini-boot boot3`, or `boot2`. It asks first, saves what was there, and never replaces the Gemian that the installer found.
+- **Kernel updates write themselves.** `pacman -Syu` now puts a new kernel in the boot partition, checks it and tells you to start again, in the terminal and on the desktop. Until now you also had to run `sudo gemini-boot`. If it can't be written, for example with the battery under 30 %, the update says so, and so does every login until `sudo gemini-boot` has done it.
+- **The kernel before it is kept** on the card. If a new one doesn't start, you can [put the old one back from Gemian](https://github.com/ixoo/gemini-pda-arch#install-it).
+- **A reminder to update**, at login and at most once a week, when the last update is more than a week old.
+- Fixed: `gemini-boot` didn't recognise some running kernels, the one of v2.1.1 among them, and then used the partition that the installer wrote down.
 
-What v2.1.0 brought, such as the graphical first start, is in [its notes](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.1.0).
+The kernel is the one of v2.1.1, in which an alarm wakes the Gemini from sleep. What else is recent is in the notes of [v2.1.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.1.1) and [v2.1.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.1.0).
 
 > **This is unfinished software. You use it at your own risk.** It can lose your data, stop working or damage your device, and it comes with no warranty and no promise of support. Back up your Gemini first. Don't rely on it for calls, alarms or anything important.
 
@@ -28,8 +29,11 @@ The installer and the package list, which holds the checksum of every package, h
 
 New in this release:
 
-- On the author's Gemini: a trial build of this release, with the same kernel, installed over v2.1.0 with `pacman` and written with the new `gemini-boot`. It started to the desktop and woke by itself from two one-minute sleeps, for an alarm set in the clock and for a systemd timer with `WakeSystem=`. The same kernel code woke it from sleeps of 5 to 20 minutes before. Alarms from a clock app were not tried.
-- `gemini-boot`'s choice of partition, its questions and its refusals, in 17 cases on stand-ins for the partitions. Nobody has moved a real Gemini to `boot3` with it, or started one from there.
+- On the author's Gemini: a trial build, installed with `pacman`. The update wrote `boot2`, checked it, showed the notice on the desktop and, with the fix above, kept the image that was there. That was the same kernel again, so no change from one kernel to another has been started this way yet.
+- On stand-ins for the partitions: `gemini-boot`'s choice of partition and its refusals in 20 cases, two updates in a row, and Ctrl-C and a closed terminal during the write.
+- Putting the old kernel back from Gemian was not run with the kept image. The author has often written `boot2` from Gemian in the same way. Nobody has moved a real Gemini to `boot3`, or started one from there.
+
+The kernel was tested for v2.1.1: it started to the desktop and woke by itself from one-minute sleeps, for an alarm in the clock and for a systemd timer.
 
 The installer is the one of v2.1.0, and was not run again. Before that release:
 
