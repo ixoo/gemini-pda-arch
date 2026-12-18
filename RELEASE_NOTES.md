@@ -29,7 +29,8 @@ The installer and the package list, which holds the checksum of every package, h
 
 New in this release:
 
-- On the author's Gemini: a trial build, installed with `pacman`. The update wrote `boot2`, checked it, showed the notice on the desktop and, with the fix above, kept the image that was there. That was the same kernel again, so no change from one kernel to another has been started this way yet.
+- On the author's Gemini: a trial build, installed with `pacman`. The update wrote `boot2`, checked it, showed the notice on the desktop and, with the fix above, kept the image that was there. That was the same kernel again; a real Gemini has not yet gone from one kernel to another this way.
+- In an [emulated Gemini](https://github.com/ixoo/gemini-pda-qemu) with v2.1.0: one `pacman -Syu` to a trial build of this release, with the signature checks off for its unsigned packages. It wrote the new kernel and kept the old one, byte for byte, and the new one started to the desktop. The notes at login came up as well.
 - On stand-ins for the partitions: `gemini-boot`'s choice of partition and its refusals in 20 cases, two updates in a row, and Ctrl-C and a closed terminal during the write.
 - Putting the old kernel back from Gemian was not run with the kept image. The author has often written `boot2` from Gemian in the same way. Nobody has moved a real Gemini to `boot3`, or started one from there.
 
@@ -39,7 +40,7 @@ The installer is the one of v2.1.0, and was not run again. Before that release:
 
 - On the author's Gemini, a Wi-Fi model: the installer from Gemian, the first start with its pages, the desktop, and Gemian again after it, with the right date. It was a trial build of v2.1.0, signed with trial keys and from before the choice of boot partition; its card needed one correction by hand, which the installer now makes itself.
 - On a copy of a real Gemian, in a virtual machine: the whole installation, the saving of `boot2`, and `restore`, which put it back byte for byte. The installer refused changed packages, missing signatures and a list without a valid post-quantum signature, and left `boot2` alone. The choice of boot partition, with nine combinations of what the three can hold, ran on stand-ins for them, and on the author's Gemini up to the question about erasing the card.
-- In an [emulated Gemini](https://github.com/ixoo/gemini-pda-qemu): the first start of the card that the installer made, to the desktop, also after the power was cut while the packages installed; then updates, with the same refusals, and the writing of the boot image.
+- In the emulated Gemini: the first start of the card that the installer made, to the desktop, also after the power was cut while the packages installed; then updates, with the same refusals, and the writing of the boot image.
 - On the same Gemini: the same kernel patches and the same desktop, in daily use, from a boot image with more debugging options and a card set up by hand.
 
 Details are in the [test record](https://github.com/ixoo/gemini-pda-experiments/tree/main/2026-12-14-gemini-installer). `restore` has not run on a real Gemini. Never tested on the 4G model, or on any other unit. If you try it, the [testing guide](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/TESTING_GUIDE.md) says what helps most, and how to report it.
