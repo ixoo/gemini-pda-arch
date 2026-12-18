@@ -10,7 +10,7 @@ arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'
 # The kernel and busybox; our scripts are MIT.
 license=('GPL-2.0-only' 'MIT')
-depends=('bash' 'coreutils' 'util-linux')
+depends=('bash' 'coreutils' 'diffutils' 'grep' 'gzip' 'sed' 'util-linux')
 install=gemini-boot.install
 options=('!debug' '!strip')
 source=(boot2.img flash-boot2 gemini-boot)

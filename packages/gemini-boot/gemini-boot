@@ -1,18 +1,77 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # Writes the installed boot image to this system's boot partition, after an update of the
-# gemini-boot package. gemini-install wrote down which one it is.
-# usage: sudo gemini-boot
+# gemini-boot package.
+# usage: sudo gemini-boot [boot2|boot3]
+# Without a name it writes the partition that holds the running kernel, or else the one that
+# gemini-install wrote down. It stops when those two differ, or when it knows neither. With a
+# name it writes that one; what another system had there is saved first.
 # The kernel's modules come from the image, so a new kernel needs nothing else. To go back to
 # what it held before this system, start Gemian and run: sudo ./gemini-install restore
 set -eu
-[ "$#" -eq 0 ] || { echo 'usage: sudo gemini-boot' >&2; exit 2; }
+die() { echo "gemini-boot: $*" >&2; exit 1; }
+usage() { echo 'usage: sudo gemini-boot [boot2|boot3]' >&2; exit 2; }
+[ "$#" -le 1 ] || usage
+case ${1-boot2} in boot2 | boot3) ;; *) usage ;; esac
 [ "$(id -u)" = 0 ] || { echo 'gemini-boot: run it with sudo' >&2; exit 2; }
 capacity=$(cat /sys/class/power_supply/battery/capacity)
-[ "$capacity" -ge 30 ] || { echo "gemini-boot: the battery is at $capacity %; charge it to 30 % first" >&2; exit 1; }
+[ "$capacity" -ge 30 ] || die "the battery is at $capacity %; charge it to 30 % first"
+
+device() {
+	local uevent
+	uevent=$(grep -lx "PARTNAME=$1" /sys/class/block/mmcblk0p*/uevent) || return 1
+	echo "/dev/$(basename "$(dirname "$uevent")")"
+}
+number() { od -An -tu4 -j"$2" -N4 "$1" | tr -d ' '; }
+# Whether a partition holds the running kernel, by the ID that each kernel build has.
+id=$(od -An -v -tx1 /sys/kernel/notes | tr -d ' \n' | sed -n 's/.*040000001400000003000000474e5500\(.\{40\}\).*/\1/p')
+runs() {
+	local dev
+	[ -n "$id" ] && dev=$(device "$1") && [ "$(head -c 8 "$dev" | tr -d '\0')" = 'ANDROID!' ] || return 1
+	tail -c "+$(($(number "$dev" 36) + 1))" "$dev" | head -c "$(number "$dev" 8)" | gzip -dc 2>/dev/null |
+		LC_ALL=C grep -qaP "$(sed 's/../\\x&/g' <<<"$id")"
+}
+
+record=/etc/gemini/boot-partitions
+ours='' gemian=''
+[ ! -r "$record" ] || read -r ours gemian <"$record" || true
+running=
+for name in boot2 boot3; do ! runs "$name" || running+=$name; done
+# The same kernel in both says nothing.
+[ "$running" != boot2boot3 ] || running=
+
+if [ "$#" -eq 1 ]; then
+	target=$1
+elif [ -n "$running" ] && [ -n "$ours" ] && [ "$running" != "$ours" ]; then
+	die "this system runs from $running, but $record says $ours. Name the one to write: sudo gemini-boot $running, or $ours"
+else
+	target=${running:-$ours}
+	[ -n "$target" ] || die 'which partition this system starts from is not known. Name it: sudo gemini-boot boot2, or boot3'
+fi
+
+if [ "$target" != "$running" ] && [ "$target" != "$ours" ]; then
+	[ "$target" != "$gemian" ] || die "$target holds Gemian; nothing was changed"
+	dev=$(device "$target") || die "there is no $target"
+	saved=/var/lib/gemini/$target-before-$(date +%Y%m%d-%H%M%S).img
+	echo "This system has not used $target until now. What it holds is replaced, after a copy goes to"
+	echo "$saved"
+	printf 'Type %s to go on: ' "$target"
+	read -r answer || true
+	[ "${answer-}" = "$target" ] || die 'stopped; nothing was changed'
+	mkdir -p "${saved%/*}"
+	dd if="$dev" of="$saved" bs=1048576 conv=fsync 2>/dev/null && cmp -s "$dev" "$saved" ||
+		die "$target could not be saved; it was not changed"
+fi
+
 image=/usr/lib/gemini/boot2.img
 sum=$(sha256sum "$image")
-target=boot2
-[ ! -r /etc/gemini/boot-partitions ] || read -r target _ </etc/gemini/boot-partitions
 flash-boot2 "$image" "${sum%% *}" "$target"
-echo 'The new boot image is used from the next start.'
+if [ "$target" != "$ours" ]; then
+	mkdir -p "${record%/*}"
+	echo "$target ${gemian:-unknown}" >"$record"
+fi
+case $target in
+boot2) keys='hold the side key, press Esc until the Gemini vibrates, and keep holding the side key' ;;
+boot3) keys='hold the side key and Esc together' ;;
+esac
+echo "$target has the new boot image, used from the next start: $keys."

@@ -73,6 +73,9 @@ what the boot partition held.
 **To update**, run `sudo pacman -Syu`. When that brings a new `gemini-boot`, run `sudo gemini-boot` to
 write the new boot image.
 
+It writes the partition that this system runs from. To use the other one, name it: `sudo gemini-boot boot3`.
+It saves what that one holds first, and never replaces the Gemian that the installer found.
+
 The card has no known password and no SSH server running. To start one, now and at every start, run
 `sudo systemctl enable --now sshd`.
 
