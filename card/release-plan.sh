@@ -10,7 +10,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 url=${GEMINI_REPO:-https://github.com/ixoo/gemini-pda-arch/releases/download/packages}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-get() { curl -fsSL --retry 3 -o "$2" "$url/${1##*/}"; }
+get() { curl -fsSL --retry 6 --retry-all-errors -o "$2" "$url/${1##*/}"; }
 get SHA256SUMS "$work/SHA256SUMS"
 get SHA256SUMS.sig "$work/SHA256SUMS.sig"
 gpg -q --homedir "$work" --dearmor <"$here/packages/gemini-base/gemini.gpg" >"$work/key.gpg"
