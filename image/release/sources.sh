@@ -18,7 +18,10 @@ alpine=busybox-$version-alpine.tar.gz
 aports=$(mktemp -d)
 trap 'rm -rf "$aports"' EXIT
 git init -q --bare "$aports"
-git -C "$aports" fetch -q --depth 1 --filter=blob:none https://github.com/alpinelinux/aports.git "$commit"
+for attempt in 1 2 3; do
+	git -C "$aports" fetch -q --depth 1 --filter=blob:none https://github.com/alpinelinux/aports.git "$commit" && break
+	[ "$attempt" -lt 3 ] && sleep 20
+done
 git -C "$aports" remote add origin https://github.com/alpinelinux/aports.git
 git -C "$aports" config remote.origin.promisor true
 git -C "$aports" archive --format=tar.gz --prefix=aports/ -o "$out/$alpine" "$commit" main/busybox
