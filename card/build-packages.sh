@@ -2,14 +2,13 @@
 # SPDX-License-Identifier: MIT
 # Build this project's packages and the pacman repository that gemini-install and the Gemini's
 # own updates use, on an aarch64 Linux host.
-# usage: sudo build-packages.sh CACHE_DIR BOOT2_IMAGE OUTPUT_DIR [PACKAGE...]
-#   BOOT2_IMAGE  what image/compose-station.py --public made, for the gemini-boot package
-#   PACKAGE      directories under packages/; all of them by default. The list of OUTPUT_DIR/repo
-#                takes in what is there already.
+# usage: sudo build-packages.sh CACHE_DIR OUTPUT_DIR [PACKAGE...]
+#   PACKAGE   directories under packages/; all of them by default. The list of OUTPUT_DIR/repo
+#             takes in what is there already, and gemini-boot's image the linux-gemini there.
 #
 # OUTPUT_DIR/repo holds the packages with gemini.db and gemini.files, to publish as they are.
-# OUTPUT_DIR/sources holds each package's recipe with every source it used, for the licenses
-# that ask for them. sign-release.sh signs the result.
+# OUTPUT_DIR/sources holds each package's recipe with every source it used, and those of BusyBox
+# in the boot image, for the licenses that ask for them. sign-release.sh signs the result.
 #
 # They are built by makepkg as nobody, in an Arch Linux ARM root in CACHE_DIR: the official
 # archive, checked with gpgv against install/archlinuxarm.asc, upgraded from its repositories.
@@ -18,10 +17,11 @@ set -euo pipefail
 
 FINGERPRINT=68B3537F39A313B3E574D06777193F152BDBE6A6
 URL=http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
-# libplacebo comes before mpv, which builds against it; gemini-base depends on the rest.
-ALL=(umbriel noctalia libplacebo mpv libva-v4l2-request libcamera gnss-mt6797d gemini-boot gemini-base)
+# In this order: mpv builds against libplacebo, gemini-boot holds linux-gemini, and gemini-base
+# depends on the rest.
+ALL=(umbriel noctalia libplacebo mpv libva-v4l2-request libcamera gnss-mt6797d linux-gemini gemini-boot gemini-base)
 
-[ "$#" -ge 3 ] || { sed -n '4,7p' "$0" >&2; exit 2; }
+[ "$#" -ge 2 ] || { sed -n '5,7p' "$0" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "build-packages: run as root" >&2; exit 2; }
 [ "$(uname -m)" = aarch64 ] || { echo "build-packages: needs an aarch64 host" >&2; exit 2; }
 # The mounts below end with this namespace, so nothing is left mounted under CACHE_DIR.
@@ -31,10 +31,13 @@ fi
 here=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$1"
 cache=$(cd "$1" && pwd)
-boot2=$(realpath "$2")
-out=$3
-shift 3
-[ "$#" -gt 0 ] && list=("$@") || list=("${ALL[@]}")
+out=$2
+shift 2
+list=()
+for name in "${ALL[@]}"; do
+	[ "$#" -gt 0 ] && [[ " $* " != *" $name "* ]] || list+=("$name")
+done
+[ "$#" -eq 0 ] || [ "$#" -eq "${#list[@]}" ] || { echo "build-packages: not all of these are packages: $*" >&2; exit 2; }
 mkdir -p "$out/repo" "$out/sources"
 out=$(cd "$out" && pwd)
 root=$cache/root
@@ -89,7 +92,11 @@ for name in "${list[@]}"; do
 	cp -R "$dir"/. "$build/src/"
 	case $name in
 	gemini-base) cp "$here/image/initramfs/audio-start" "$here/image/initramfs/display-start" "$build/src/" ;;
-	gemini-boot) cp "$boot2" "$build/src/boot2.img" ;;
+	gemini-boot)
+		"$here/image/release/build-image.sh" "$out"/repo/linux-gemini-[0-9]*.pkg.tar.xz "$cache/image" "$out" >"$out/image.log" 2>&1 ||
+			{ tail -20 "$out/image.log" >&2; echo "build-packages: the boot image failed" >&2; exit 1; }
+		cp "$cache/image/boot2/boot2-padded.img" "$build/src/boot2.img"
+		;;
 	esac
 	# The recipes are this repository's own, which makepkg sources anyway. Ours need each other
 	# only to run, apart from libplacebo, installed below.
@@ -103,7 +110,7 @@ for name in "${list[@]}"; do
 	fi
 	chown -R 65534:65534 "$build"
 	echo "build-packages: $name"
-	chroot "$root" /usr/bin/runuser -u nobody -- /usr/bin/env -i PATH=/usr/bin HOME="/var/tmp/build/$name" LANG=C \
+	chroot "$root" /usr/bin/runuser -u nobody -- /usr/bin/env -i PATH=/usr/bin HOME="/var/tmp/build/$name" LANG=C MAKEFLAGS="-j$(nproc)" \
 		PKGDEST="/var/tmp/build/$name/out" SRCPKGDEST="/var/tmp/build/$name/out" \
 		sh -c "cd /var/tmp/build/$name/src && makepkg --nodeps --noprogressbar && makepkg --allsource --nodeps --noprogressbar" \
 		>"$out/$name.log" 2>&1 || { tail -30 "$out/$name.log" >&2; echo "build-packages: $name failed" >&2; exit 1; }

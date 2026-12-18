@@ -2,6 +2,8 @@
 # Stage 1 puts this image's modules on a tmpfs at /usr/lib/modules. Index them
 # so modprobe works by name, and drop the alias index so udev loads nothing by
 # itself: as on the station, a module loads only when a unit or the owner asks.
+# That tmpfs forgets what is added to it. So build leads to linux-gemini-headers, where they are
+# installed, and updates, where "make modules_install" puts a module, to a directory on the card.
 [Unit]
 Description=Index the boot image's kernel modules, without autoload aliases
 DefaultDependencies=no
@@ -11,6 +13,8 @@ Before=systemd-modules-load.service systemd-udev-trigger.service sysinit.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+ExecStart=/usr/bin/ln -sfn /usr/src/linux-%v /usr/lib/modules/%v/build
+ExecStart=/usr/bin/ln -sfn /usr/local/lib/modules/%v /usr/lib/modules/%v/updates
 ExecStart=/usr/bin/depmod -a
 ExecStart=/usr/bin/rm -f /usr/lib/modules/%v/modules.alias /usr/lib/modules/%v/modules.alias.bin
 

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT
-# The Gemini PDA's boot image, for boot2 or boot3, and what writes it. card/build-packages.sh puts
-# boot2.img here first, from image/compose-station.py --public.
+# The Gemini PDA's boot image, for boot2 or boot3, and what writes it. card/build-packages.sh makes
+# boot2.img first, from the linux-gemini package.
 # pkgver is the kernel's; pkgrel counts this project's images of it.
 pkgname=gemini-boot
 pkgver=7.3.8
-pkgrel=4
+pkgrel=5
 pkgdesc='Gemini PDA boot image: the kernel, its modules and the start of the card'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'

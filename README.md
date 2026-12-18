@@ -87,6 +87,16 @@ cd /mnt/arch/var/lib/gemini
 sudo sh /mnt/arch/usr/bin/flash-boot2 boot-previous.img "$(sha256sum boot-previous.img | cut -d' ' -f1)" boot2
 ```
 
+**To build a kernel module**, install `linux-gemini-headers` and `base-devel`. Then, in the module's directory:
+
+```sh
+make -C /usr/lib/modules/$(uname -r)/build M=$PWD modules
+sudo make -C /usr/lib/modules/$(uname -r)/build M=$PWD modules_install
+```
+
+It stays in `/usr/local/lib/modules` on the card, for this one kernel: after a kernel update, build it again.
+Nothing loads it by itself; use `modprobe`, or name it in a file in `/etc/modules-load.d`.
+
 The card has no known password and no SSH server running. To start one, now and at every start, run
 `sudo systemctl enable --now sshd`.
 
@@ -130,7 +140,7 @@ openssl pkeyutl -verify -pubin -inkey gemini-mldsa.pub -rawin \
 | Path | What it does |
 | --- | --- |
 | [install/](install) | What runs on the Gemini: the installer, the first start's package step, and the copy of the firmware from Gemian |
-| [packages/](packages) | Arch recipes: `gemini-base` (setup, power, desktop defaults), `gemini-boot` (the boot image and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv |
+| [packages/](packages) | Arch recipes: `gemini-base` (setup, power, desktop defaults), `linux-gemini` (the kernel, and its headers), `gemini-boot` (the boot image, which holds that kernel, and its writer), the GNSS daemon, the VA-API video driver, and patched Umbriel, Noctalia, libcamera, libplacebo and mpv |
 | [card/](card) | Builds, signs and publishes the packages and the pacman repository; also a script that takes the firmware from Planet Computers' own download |
 | [image/](image) | Builds the boot image: a kernel, a device tree and a small system in memory that starts the card |
 | [image/release/](image/release) | The public version of that small system, from Alpine Linux packages |
@@ -141,8 +151,8 @@ GitHub builds, signs and publishes it, with [release.yml](.github/workflows/rele
 
 1. Raise `pkgver` or `pkgrel` of each package that changed. Only those are built; the others stay as they are
    published. For another kernel, put the commit of
-   [gemini-pda-linux](https://github.com/ixoo/gemini-pda-linux) in `image/release/kernel-commit` and raise
-   `gemini-boot`'s.
+   [gemini-pda-linux](https://github.com/ixoo/gemini-pda-linux) in `linux-gemini`'s recipe, and raise both its
+   version and `gemini-boot`'s.
 2. Write [RELEASE_NOTES.md](RELEASE_NOTES.md), commit, and push a tag such as `v2.0.1`.
 3. When the build is done, GitHub asks the maintainer. Once approved, the last job signs everything and
    publishes it: the packages first, then the release with the installer.
@@ -168,16 +178,15 @@ Linux ARM's, and opens an issue when one is behind or needs a library that Arch 
 
 All of it needs an arm64 Linux host.
 
-1. `image/release/build-parent.sh WORKDIR` makes the base of the small system and its tools.
-2. `image/compose-station.py --public PACKAGE PARENT TOOLS OUTPUT` makes the boot image. `PACKAGE` is a
-   kernel package from [gemini-pda-linux](https://github.com/ixoo/gemini-pda-linux) whose release name
-   ends in `-gemini-a53-release`.
-3. `sudo card/build-packages.sh CACHE BOOT2_IMAGE OUTPUT` builds every package, with the boot image in
-   `gemini-boot`. `OUTPUT/repo` is the pacman repository and `OUTPUT/sources` holds the sources of what is
-   in it. `image/release/sources.sh` adds those of the boot image.
-4. `cat KEY.asc KEY.pem | card/sign-release.sh OUTPUT` packs the installer and signs it, the packages and
+1. `sudo card/build-packages.sh CACHE OUTPUT` builds every package, in an Arch Linux ARM root of its own.
+   `gemini-boot` gets its boot image from `linux-gemini`, through `image/release/build-image.sh`.
+   `OUTPUT/repo` is the pacman repository and `OUTPUT/sources` holds the sources of what is in it.
+2. `cat KEY.asc KEY.pem | card/sign-release.sh OUTPUT` packs the installer and signs it, the packages and
    their list, with your own Ed25519 and ML-DSA keys. First replace `gemini.gpg`, `gemini-trusted` and
-   `gemini-mldsa.pub` in `packages/gemini-base`, before step 3.
+   `gemini-mldsa.pub` in `packages/gemini-base`, before step 1.
+
+Each package also builds by itself with `makepkg` in its directory, except `gemini-boot` and `gemini-base`, for
+which `build-packages.sh` adds files.
 
 To try a build before it is published, serve `OUTPUT/repo` over HTTP and give its address to the
 installer: `sudo GEMINI_REPO=http://... ./gemini-install`.

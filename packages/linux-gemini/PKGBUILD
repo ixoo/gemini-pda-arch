@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: 0BSD
+# The Gemini PDA's kernel: Linux with the patches and the configuration of gemini-pda-linux.
+# A Gemini does not need this package: gemini-boot packs its kernel, device tree and modules into
+# the image for the boot partition. So a new one takes a new gemini-boot as well.
+pkgbase=linux-gemini
+pkgname=(linux-gemini linux-gemini-headers)
+pkgver=7.3.8
+pkgrel=1
+pkgdesc='Linux for the Gemini PDA'
+arch=('aarch64')
+url='https://github.com/ixoo/gemini-pda-linux'
+license=('GPL-2.0-only')
+makedepends=('bc' 'cpio' 'gettext' 'git' 'jq' 'libelf' 'openssl' 'perl' 'python' 'tar' 'xz')
+options=('!debug' '!strip')
+_commit=d964300f996fffe4ab55ecbd8f0bb98127f833fd
+_profile=mt6797-a53-release
+source=("https://cdn.kernel.org/pub/linux/kernel/v${pkgver%%.*}.x/linux-$pkgver.tar.xz"
+        "git+https://github.com/ixoo/gemini-pda-linux.git#commit=$_commit")
+sha256sums=('92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec'
+            SKIP)
+
+# A value of the profile, so the patches and the configuration are listed in one place only.
+_manifest() { jq -er --arg p "$_profile" ".config.profiles[\$p]$1" "$srcdir/gemini-pda-linux/kernel/manifest.json"; }
+
+prepare() {
+    cd "linux-$pkgver"
+    local repo=$srcdir/gemini-pda-linux series patch fragments
+    # The manifest and this recipe must name the same Linux.
+    [ "$(jq -r .kernel.sha256 "$repo/kernel/manifest.json")" = "${sha256sums[0]}" ]
+
+    # Some of the patches have no context lines, which patch(1) would misplace.
+    git init -q .
+    series=$repo/$(_manifest .patch_series)
+    while read -r patch; do
+        [[ -z $patch || $patch = \#* ]] && continue
+        git apply --unidiff-zero "${series%/*}/$patch" || { echo "failed: $patch"; return 1; }
+    done <"$series"
+    rm -rf .git
+    # As Arch does: each build has a name of its own, and so do the modules made for it.
+    echo "-$pkgrel" >localversion.10-pkgrel
+
+    mapfile -t fragments < <(_manifest '.fragments[]')
+    make "$(_manifest .base)"
+    scripts/kconfig/merge_config.sh -m .config "${fragments[@]/#/$repo/}"
+    make olddefconfig
+}
+
+build() {
+    cd "linux-$pkgver"
+    # The same build gives the same kernel, whoever makes it.
+    export KBUILD_BUILD_USER=gemini-pda KBUILD_BUILD_HOST=devvm KBUILD_BUILD_VERSION=1
+    KBUILD_BUILD_TIMESTAMP="$(jq -r .kernel.released "$srcdir/gemini-pda-linux/kernel/manifest.json") 00:00:00 UTC"
+    export KBUILD_BUILD_TIMESTAMP
+    make Image.gz modules dtbs
+    # The full name is known only once the build has read the configuration.
+    make -s kernelrelease >version
+}
+
+package_linux-gemini() {
+    pkgdesc='Linux for the Gemini PDA, as gemini-boot takes it: a Gemini needs only gemini-boot'
+    cd "linux-$pkgver"
+    # Not in /usr/lib/modules: there the running kernel has the modules of its own image.
+    local dir=$pkgdir/usr/lib/gemini/linux
+    make INSTALL_MOD_PATH="$dir/modules" DEPMOD=true modules_install
+    rm -f "$dir"/modules/lib/modules/*/{build,source}
+    # The layout that image/compose-station.py reads.
+    install -Dm644 arch/arm64/boot/Image.gz "$dir/Image.gz"
+    install -Dm644 -t "$dir/dtbs/mediatek" arch/arm64/boot/dts/mediatek/mt6797-gemini-pda-station-m4u.dtb
+    install -Dm644 .config "$dir/kernel.config"
+}
+
+package_linux-gemini-headers() {
+    pkgdesc='Headers and scripts to build modules for linux-gemini'
+    depends=('pahole')
+    cd "linux-$pkgver"
+    # After Arch's linux-headers.
+    # gemini-base links /usr/lib/modules/VERSION/build to it at each start.
+    local dir=$pkgdir/usr/src/linux-$(<version) file
+    install -Dt "$dir" -m644 .config Makefile Module.symvers System.map version
+    install -Dt "$dir/kernel" -m644 kernel/Makefile
+    install -Dt "$dir/arch/arm64" -m644 arch/arm64/Makefile
+    cp -t "$dir" -a scripts include
+    cp -t "$dir/arch/arm64" -a arch/arm64/include
+    install -Dt "$dir/arch/arm64/kernel" -m644 arch/arm64/kernel/asm-offsets.s
+    find . -path ./scripts -prune -o -name 'Kconfig*' -exec install -Dm644 {} "$dir/{}" \;
+    find "$dir" -type l ! -exec test -e {} \; -delete
+    find "$dir" -type f -name '*.o' -delete
+    while read -rd '' file; do
+        case $(file -bi "$file") in
+        application/x-executable*|application/x-pie-executable*) strip --strip-all "$file" ;;
+        esac
+    done < <(find "$dir" -type f -perm -u+x -print0)
+}

@@ -29,7 +29,6 @@ jobs:
     timeout-minutes: 10
     outputs:
       packages: ${{ steps.plan.outputs.packages }}
-      kernel: ${{ steps.plan.outputs.kernel }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,54 +41,13 @@ jobs:
           if [ "$EVERYTHING" = true ]; then packages=$(ls packages); else packages=$(card/release-plan.sh); fi
           echo "To build:" $packages
           echo "packages="$packages >>"$GITHUB_OUTPUT"
-          grep -qx gemini-boot <<<"$packages" && kernel=$(cat image/release/kernel-commit) || kernel=
-          echo "kernel=$kernel" >>"$GITHUB_OUTPUT"
-
-  # Only for a new gemini-boot. Debian 12's compiler is the one that the project's kernels are
-  # built with, so a kernel from here can be compared with one from its own server.
-  kernel:
-    needs: plan
-    if: needs.plan.outputs.kernel
-    runs-on: ubuntu-24.04
-    container: debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - run: |
-          apt-get update
-          apt-get install -y --no-install-recommends bc bison build-essential ca-certificates cpio curl \
-            device-tree-compiler dwarves flex gcc-aarch64-linux-gnu git jq kmod libelf-dev libssl-dev \
-            libc6-dev-arm64-cross python3 rsync rustc xz-utils
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ixoo/gemini-pda-linux
-          ref: ${{ needs.plan.outputs.kernel }}
-          persist-credentials: false
-      - env:
-          KERNEL_PROFILE: mt6797-a53-release
-          BUILD_MODULES: '1'
-          GEMINI_ARTIFACT_ROOT: /tmp/kernel
-        run: |
-          git config --global --add safe.directory "$PWD"
-          scripts/kernel build
-          df -h /tmp
-          cd /tmp/kernel && ls -d linux-* && tar -cf /tmp/kernel.tar linux-*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: kernel
-          path: /tmp/kernel.tar
-          retention-days: 7
 
   build:
-    needs: [plan, kernel]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.kernel.result != 'failure' }}
+    needs: plan
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 300
     env:
       PACKAGES: ${{ needs.plan.outputs.packages }}
-      KERNEL: ${{ needs.plan.outputs.kernel }}
       EVERYTHING: ${{ inputs.everything }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,32 +60,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           [ "$EVERYTHING" = true ] || card/release-plan.sh "$RUNNER_TEMP/out"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: env.KERNEL
-        with:
-          name: kernel
-          path: ${{ runner.temp }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: env.KERNEL
-        with:
-          repository: ixoo/gemini-pda-linux
-          ref: ${{ env.KERNEL }}
-          path: kernel-repository
-          persist-credentials: false
-      - name: Make the boot image
-        if: env.KERNEL
-        run: |
-          cd "$RUNNER_TEMP"
-          tar -xf kernel.tar && rm kernel.tar
-          "$GITHUB_WORKSPACE/image/release/build-parent.sh" parent
-          python3 "$GITHUB_WORKSPACE/image/compose-station.py" --public linux-* \
-            parent/out/parent-initramfs.img parent/out/tools image
-          "$GITHUB_WORKSPACE/image/release/sources.sh" "$GITHUB_WORKSPACE/kernel-repository" parent out/sources
       - name: Build the packages
         if: env.PACKAGES
         run: |
           # shellcheck disable=SC2086 # a list
-          sudo card/build-packages.sh "$RUNNER_TEMP/cache" "$RUNNER_TEMP/image/boot2-padded.img" "$RUNNER_TEMP/out" $PACKAGES
+          sudo card/build-packages.sh "$RUNNER_TEMP/cache" "$RUNNER_TEMP/out" $PACKAGES
       - name: Pack the result
         run: |
           cd "$RUNNER_TEMP"; df -h .
@@ -143,8 +80,8 @@ jobs:
           name: logs
           path: |
             ${{ runner.temp }}/out/*.log
-            ${{ runner.temp }}/image/station.json
-            ${{ runner.temp }}/parent/out/packages.txt
+            ${{ runner.temp }}/out/station.json
+            ${{ runner.temp }}/out/image-packages.txt
           retention-days: 30
 
   sign:
