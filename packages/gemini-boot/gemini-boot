@@ -90,7 +90,7 @@ if [ "$target" != "$ours" ]; then
 fi
 rm -f "$state/boot-pending"
 case $target in
-boot2) keys='hold the side key, press Esc until the Gemini vibrates, and keep holding the side key' ;;
+boot2) keys='hold the side key throughout, and press Esc until the Gemini vibrates' ;;
 boot3) keys='hold the side key and Esc together' ;;
 esac
 echo "$target $result: $keys."

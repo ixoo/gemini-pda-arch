@@ -23,7 +23,7 @@ if out=$(gemini-boot 2>&1); then
 	echo "$out"
 	case $out in
 	*' already has this boot image: '*) ;;
-	*) notify 'New kernel installed' "Switch off and start again to use it. ${out##*$'\n'}" ;;
+	*) notify 'New kernel installed' "Switch off, then ${out##*: }" ;; # The desktop shows about 100 characters.
 	esac
 else
 	echo "$out" >&2
