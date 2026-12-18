@@ -143,6 +143,16 @@ approved one reaches every Gemini with its next update.
 The signing keys are two secrets of the `release` environment, `ED25519_KEY` and `MLDSA_KEY`, which no job gets
 before the approval. The build never has them.
 
+## Keep up with Arch
+
+Our repository comes first in `pacman.conf`, so our patched package stays installed even when Arch has a newer
+one. Every Monday [arch-check.yml](.github/workflows/arch-check.yml) compares the published packages with Arch
+Linux ARM's, and opens an issue when one is behind or needs a library that Arch no longer has. Then:
+
+1. Take Arch's new recipe, put our patches on it, and set `pkgrel` to Arch's with `.1` after it.
+2. Run the release workflow by hand, and try what it built.
+3. [Release it](#make-a-release).
+
 ## Build it yourself
 
 All of it needs an arm64 Linux host.

@@ -1,0 +1,40 @@
+name: Arch check
+
+# Once a week, compares the published packages with Arch Linux ARM's. It keeps one issue open
+# while something is behind or no longer fits, and closes it when all is well.
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: arch-check
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Packages behind Arch Linux ARM
+        run: |
+          card/arch-check.py >body
+          cat body
+          issue=$(gh issue list --state open --author 'app/github-actions' --json number,title \
+            --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ ! -s body ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment 'All packages match Arch Linux ARM again.'
+          elif [ -z "$issue" ]; then
+            gh issue create --title "$TITLE" --body-file body
+          elif [ "$(gh issue view "$issue" --json body --jq .body)" != "$(cat body)" ]; then
+            gh issue edit "$issue" --body-file body
+            gh issue comment "$issue" --body 'The list changed; it is updated above.'
+          fi
