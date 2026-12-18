@@ -108,7 +108,7 @@ def main(parent, modules, tools, release, output, public=False):
     files['etc/shells'] = (FILE | 0o644, b'/bin/sh\n')
     files['bin/console-shell'] = (FILE | 0o755, (src/'console-shell').read_bytes())
     files['bin/setterm'] = (FILE | 0o755, (src/'setterm').read_bytes())
-    files['bin/flash-boot2'] = (FILE | 0o755, (HERE.parent/'packages/gemini-boot/flash-boot2').read_bytes())
+    files['bin/flash-boot'] = (FILE | 0o755, (HERE.parent/'packages/gemini-boot/flash-boot').read_bytes())
     if not public:
         files['bin/usb-ssh'] = (FILE | 0o755, (src/'usb-ssh').read_bytes())
         files['bin/audio-start'] = (FILE | 0o755, (src/'audio-start').read_bytes())

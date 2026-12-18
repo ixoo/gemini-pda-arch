@@ -153,7 +153,7 @@ C
 		die "this project's package list is not signed as it should be"
 	echo "$PACKAGES" >/card/var/lib/gemini/finish-packages
 	install -m 755 "$here/finish-root" /card/var/lib/gemini/finish-root
-	# Which boot partition is this system's, and which is Gemian's: for gemini-boot and the setup.
+	# Which boot partition is this system's, and which is Gemian's: for gemini boot write and the setup.
 	mkdir -p /card/etc/gemini
 	echo "$target $gemian" >/card/etc/gemini/boot-partitions
 
@@ -165,7 +165,7 @@ C
 		echo 'Some files are missing. The first start says what will not work without them.'
 
 	step 'Writing the boot image'
-	bsdtar -xf /card/var/cache/pacman/pkg/gemini-boot-*-any.pkg.tar.xz -C /tmp usr/lib/gemini/boot2.img usr/bin/flash-boot2
+	bsdtar -xf /card/var/cache/pacman/pkg/gemini-boot-*-any.pkg.tar.xz -C /tmp usr/lib/gemini/boot2.img usr/lib/gemini/flash-boot
 	dev=$(partition mmcblk0 "$target") || die "$target is gone"
 	saved=$SAVED/$target-before.img
 	if [ "$(holds "$dev")" = ours ]; then
@@ -180,7 +180,7 @@ C
 	echo 'Finishing the card'
 	sync
 	umount /card
-	/tmp/usr/bin/flash-boot2 /tmp/usr/lib/gemini/boot2.img "$(sum /tmp/usr/lib/gemini/boot2.img)" "$target" ||
+	/tmp/usr/lib/gemini/flash-boot /tmp/usr/lib/gemini/boot2.img "$(sum /tmp/usr/lib/gemini/boot2.img)" "$target" ||
 		die "$target was not written. Don't start the Gemini $(keys "$target"). Run: sudo ./gemini-install restore"
 	exit 0
 fi
@@ -200,7 +200,7 @@ if [ "${1:-}" = restore ]; then
 		saved=$SAVED/$name-before.img
 		# What somebody else has written there since stays.
 		[ -f "$saved" ] && [ "$(holds "$(partition mmcblk0 "$name")")" = ours ] || continue
-		"$here/flash-boot2" "$saved" "$(sum "$saved")" "$name"
+		"$here/flash-boot" "$saved" "$(sum "$saved")" "$name"
 		echo "$name is back as it was."
 		done=1
 	done

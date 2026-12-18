@@ -1,8 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Writes the installed boot image to this system's boot partition. pacman runs it, through
+# gemini-summary: Write the installed boot image to this system's boot partition
+# gemini-usage: sudo gemini boot write [boot2|boot3]
+# Installed as /usr/lib/gemini/cmd/boot-write, for the gemini command. pacman runs it, through
 # boot-update, after each update of the gemini-boot package.
-# usage: sudo gemini-boot [boot2|boot3]
 # Without a name it writes the partition that holds the running kernel, or else the one that
 # gemini-install wrote down. It stops when those two differ, or when it knows neither. With a
 # name it writes that one; what another system had there is saved first. The image that the
@@ -10,11 +11,11 @@
 # The kernel's modules come from the image, so a new kernel needs nothing else. To go back to
 # what it held before this system, start Gemian and run: sudo ./gemini-install restore
 set -eu
-die() { echo "gemini-boot: $*" >&2; exit 1; }
-usage() { echo 'usage: sudo gemini-boot [boot2|boot3]' >&2; exit 2; }
+die() { echo "gemini boot write: $*" >&2; exit 1; }
+usage() { echo 'usage: sudo gemini boot write [boot2|boot3]' >&2; exit 2; }
 [ "$#" -le 1 ] || usage
 case ${1-boot2} in boot2 | boot3) ;; *) usage ;; esac
-[ "$(id -u)" = 0 ] || { echo 'gemini-boot: run it with sudo' >&2; exit 2; }
+[ "$(id -u)" = 0 ] || { echo 'gemini boot write: run it with sudo' >&2; exit 2; }
 
 device() {
 	local uevent
@@ -43,10 +44,10 @@ for name in boot2 boot3; do ! runs "$name" || running+=$name; done
 if [ "$#" -eq 1 ]; then
 	target=$1
 elif [ -n "$running" ] && [ -n "$ours" ] && [ "$running" != "$ours" ]; then
-	die "this system runs from $running, but $record says $ours. Name the one to write: sudo gemini-boot $running, or $ours"
+	die "this system runs from $running, but $record says $ours. Name the one to write: sudo gemini boot write $running, or $ours"
 else
 	target=${running:-$ours}
-	[ -n "$target" ] || die 'which partition this system starts from is not known. Name it: sudo gemini-boot boot2, or boot3'
+	[ -n "$target" ] || die 'which partition this system starts from is not known. Name it: sudo gemini boot write boot2, or boot3'
 fi
 
 if [ "$target" != "$running" ] && [ "$target" != "$ours" ]; then
@@ -82,7 +83,7 @@ else
 	fi
 	# Neither Ctrl-C nor a closed terminal may stop the write halfway.
 	trap '' INT HUP TERM
-	flash-boot2 "$image" "${sum%% *}" "$target"
+	/usr/lib/gemini/flash-boot "$image" "${sum%% *}" "$target"
 fi
 if [ "$target" != "$ours" ]; then
 	mkdir -p "${record%/*}"

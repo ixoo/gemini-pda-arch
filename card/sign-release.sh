@@ -45,7 +45,7 @@ mldsa() { # FILE SIGNATURE
 rm -rf "$out/installer"
 pack=$out/installer/gemini-installer
 mkdir -p "$pack"
-cp "$here/install"/* "$here/packages/gemini-boot/flash-boot2" "$here/LICENSE" \
+cp "$here/install"/* "$here/packages/gemini-boot/flash-boot" "$here/LICENSE" \
 	"$base/gemini.gpg" "$base/gemini-trusted" "$base/gemini-mldsa.pub" "$base/verify-list" "$pack/"
 chmod -R go+rX "$pack"
 tar -C "$out/installer" --owner=root:0 --group=root:0 -czf "$out/installer/gemini-installer.tar.gz" gemini-installer

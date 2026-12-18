@@ -1,0 +1,70 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# The Gemini's own commands, for people and for agents: gemini GROUP VERB [ARGUMENTS].
+# usage: gemini [help [--json]]       every command, as text or as JSON
+#        gemini GROUP                 the commands of one group
+#        gemini GROUP VERB [ARGS]     run one
+# Each command is a file /usr/lib/gemini/cmd/GROUP-VERB, from whichever package has it, and says
+# what it does in two header lines, which this reads:
+#   # gemini-summary: Write the installed boot image to this system's boot partition
+#   # gemini-usage: sudo gemini boot write [boot2|boot3]
+# A command that needs root says sudo in its usage, and refuses without it.
+set -eu
+dir=/usr/lib/gemini/cmd
+
+field() { sed -n "s/^# gemini-$1: //p" "$2" | head -n 1; }
+# The JSON string of $1: backslashes and quotes escaped; the headers hold no control characters.
+quote() { printf '"%s"' "$(printf '%s' "$1" | sed 's/[\\"]/\\&/g')"; }
+
+# Every command, or those of group $1, as text, or as JSON with --json in $2.
+list() {
+	found='' sep=''
+	[ "${2-}" != --json ] || printf '['
+	for file in "$dir"/*-*; do
+		[ -f "$file" ] && [ -x "$file" ] || continue
+		name=${file##*/}
+		g=${name%%-*} v=${name#*-}
+		[ -z "$1" ] || [ "$g" = "$1" ] || continue
+		found=1
+		summary=$(field summary "$file") usage=$(field usage "$file")
+		if [ "${2-}" = --json ]; then
+			printf '%s{"group":%s,"verb":%s,"usage":%s,"summary":%s}' "$sep" \
+				"$(quote "$g")" "$(quote "$v")" "$(quote "${usage:-gemini $g $v}")" "$(quote "$summary")"
+			sep=,
+		else
+			printf '  %s\n      %s\n' "${usage:-gemini $g $v}" "$summary"
+		fi
+	done
+	[ "${2-}" != --json ] || printf ']\n'
+	[ -n "$found" ] || [ "${2-}" = --json ]
+}
+
+case ${1-help} in
+help | --help | -h)
+	case ${2-} in
+	'') echo 'The Gemini commands. With --json, the same as data.'; list '' ;;
+	--json) list '' --json ;;
+	*) echo 'usage: gemini help [--json]' >&2; exit 2 ;;
+	esac
+	exit 0
+	;;
+esac
+
+group=$1
+shift
+case $group in *[!a-z0-9]*) echo "gemini: there is no group $group. See: gemini help" >&2; exit 2 ;; esac
+if [ "$#" -eq 0 ]; then
+	list "$group" || { echo "gemini: there is no group $group. See: gemini help" >&2; exit 2; }
+	exit 0
+fi
+verb=$1
+shift
+case $verb in
+'' | -* | *[!a-z0-9-]*) ok='' ;;
+*) ok=1 ;;
+esac
+[ -n "$ok" ] && [ -x "$dir/$group-$verb" ] || {
+	echo "gemini: there is no command gemini $group $verb. See: gemini $group" >&2
+	exit 2
+}
+exec "$dir/$group-$verb" "$@"

@@ -1,16 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
+# gemini-summary: Teach the fuel gauge the battery's full charge, over one charge cycle
+# gemini-usage: sudo gemini battery calibrate
 # Walks the owner through one battery calibration cycle, so the fuel gauge (0732, 0746) can learn
 # the battery's full charge (owner, 2026-11-11). The gauge learns from two rested readings
 # far apart: one after a full charge, one low, with the charger attached and charging held.
 # This sets the charge limits for each step and restores them on any exit.
-# usage: sudo gemini-battery-calibrate
 set -u
 bat=/sys/class/power_supply/battery
 rest_s=1800 # the gauge wants 30 min within +/-20 mA for a rested reading
 poll_s=30
 
-[ "$(id -u)" = 0 ] || { echo "Run it as root: sudo gemini-battery-calibrate" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "Run it as root: sudo gemini battery calibrate" >&2; exit 1; }
 for a in charge_full capacity status current_now temp charge_control_start_threshold \
     charge_control_end_threshold; do
     [ -e "$bat/$a" ] || { echo "No $bat/$a: this needs a station image with 0695 and 0732." >&2; exit 1; }

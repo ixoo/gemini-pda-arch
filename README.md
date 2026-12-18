@@ -72,9 +72,9 @@ what the boot partition held.
 
 **To update**, run `sudo pacman -Syu`. When that brings a new kernel, it also writes the new boot image, and a
 note on the desktop asks you to start again. Keep the Gemini on until `pacman` is done. Where it can't write
-it, for instance with the battery below 30 %, the note says why; run `sudo gemini-boot` later.
+it, for instance with the battery below 30 %, the note says why; run `sudo gemini boot write` later.
 
-It writes the partition that this system runs from. To use the other one, name it: `sudo gemini-boot boot3`.
+It writes the partition that this system runs from. To use the other one, name it: `sudo gemini boot write boot3`.
 It saves what that one holds first, and never replaces the Gemian that the installer found.
 
 **If a new kernel doesn't start**, go back to the one before it. It is on the card, as
@@ -84,8 +84,10 @@ It saves what that one holds first, and never replaces the Gemian that the insta
 sudo mkdir -p /mnt/arch
 sudo mount /dev/mmcblk1p1 /mnt/arch
 cd /mnt/arch/var/lib/gemini
-sudo sh /mnt/arch/usr/bin/flash-boot2 boot-previous.img "$(sha256sum boot-previous.img | cut -d' ' -f1)" boot2
+sudo sh /mnt/arch/usr/lib/gemini/flash-boot boot-previous.img "$(sha256sum boot-previous.img | cut -d' ' -f1)" boot2
 ```
+
+If the card has no `usr/lib/gemini/flash-boot`, it is older than that name: use `/mnt/arch/usr/bin/flash-boot2` instead.
 
 **To build a kernel module**, install `linux-gemini-headers` and `base-devel`. Then, in the module's directory:
 
@@ -96,6 +98,10 @@ sudo make -C /usr/lib/modules/$(uname -r)/build M=$PWD modules_install
 
 It stays in `/usr/local/lib/modules` on the card, for this one kernel: after a kernel update, build it again.
 Nothing loads it by itself; use `modprobe`, or name it in a file in `/etc/modules-load.d`.
+
+**The Gemini's own commands** are under one name, `gemini`. `gemini help` lists them, and `gemini help --json`
+gives the same list as data, for scripts and agents. They were renamed once; [MIGRATING.md](MIGRATING.md) has the
+old names.
 
 The card has no known password and no SSH server running. To start one, now and at every start, run
 `sudo systemctl enable --now sshd`.

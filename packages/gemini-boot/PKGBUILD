@@ -4,7 +4,7 @@
 # pkgver is the kernel's; pkgrel counts this project's images of it.
 pkgname=gemini-boot
 pkgver=7.3.8
-pkgrel=6
+pkgrel=7
 pkgdesc='Gemini PDA boot image: the kernel, its modules and the start of the card'
 arch=('any')
 url='https://github.com/ixoo/gemini-pda-arch'
@@ -12,13 +12,15 @@ url='https://github.com/ixoo/gemini-pda-arch'
 license=('GPL-2.0-only' 'MIT')
 depends=('bash' 'coreutils' 'diffutils' 'grep' 'gzip' 'sed' 'util-linux')
 options=('!debug' '!strip')
-source=(boot2.img flash-boot2 gemini-boot boot-update gemini-boot.hook)
+source=(boot2.img flash-boot boot-write boot-update gemini-boot.hook)
 sha256sums=(SKIP SKIP SKIP SKIP SKIP)
 
 package() {
     install -Dm644 boot2.img "$pkgdir/usr/lib/gemini/boot2.img"
-    install -Dm755 -t "$pkgdir/usr/bin" flash-boot2 gemini-boot
-    install -Dm755 -t "$pkgdir/usr/lib/gemini" boot-update
+    # gemini boot write. Until 7.3.8-7 it was /usr/bin/gemini-boot, and flash-boot was
+    # /usr/bin/flash-boot2 (MIGRATING.md).
+    install -Dm755 boot-write "$pkgdir/usr/lib/gemini/cmd/boot-write"
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" flash-boot boot-update
     # After the hooks that Arch numbers up to 90, such as ldconfig's.
     install -Dm644 gemini-boot.hook "$pkgdir/usr/share/libalpm/hooks/95-gemini-boot.hook"
 }

@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # shellcheck shell=dash
-# Write a boot image to boot2 or boot3. usage: flash-boot2 IMAGE SHA256 [boot2|boot3]
+# Write a boot image to boot2 or boot3. usage: flash-boot IMAGE SHA256 [boot2|boot3]
+# Installed as /usr/lib/gemini/flash-boot; until gemini-boot 7.3.8-7 it was /usr/bin/flash-boot2.
 # It runs in the station's RAM root, on the card's system and in gemini-install's Alpine
 # environment under Gemian, with busybox or the usual tools.
 # Refuses unless the image is exactly 16 MiB with that SHA-256, and exactly
@@ -14,10 +15,10 @@
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 set -eu
 SIZE=16777216
-log() { echo "flash-boot2: $*" | tee -a /run/flash-boot2.log >/dev/kmsg; }
-fail() { log "refused: $*"; echo "flash-boot2: refused: $*" >&2; exit 2; }
+log() { echo "flash-boot: $*" | tee -a /run/flash-boot.log >/dev/kmsg; }
+fail() { log "refused: $*"; echo "flash-boot: refused: $*" >&2; exit 2; }
 
-[ "$#" -eq 2 ] || [ "$#" -eq 3 ] || { echo "usage: flash-boot2 IMAGE SHA256 [boot2|boot3]" >&2; exit 2; }
+[ "$#" -eq 2 ] || [ "$#" -eq 3 ] || { echo "usage: flash-boot IMAGE SHA256 [boot2|boot3]" >&2; exit 2; }
 image=$1
 expected=$2
 name=${3:-boot2}
@@ -72,7 +73,7 @@ if [ "$before" = "$expected" ]; then
 	log "already current"
 	exit 0
 fi
-damaged() { log "FAILED: $1: $dev NOT intact, predecessor=$before"; echo "flash-boot2: FAILED: $1: $dev NOT intact, predecessor=$before" >&2; exit 3; }
+damaged() { log "FAILED: $1: $dev NOT intact, predecessor=$before"; echo "flash-boot: FAILED: $1: $dev NOT intact, predecessor=$before" >&2; exit 3; }
 log "writing"
 dd if="$image" of="$dev" bs=1048576 conv=fsync 2>/dev/null || damaged "write"
 sync || damaged "sync"
@@ -81,4 +82,4 @@ after=$(sha256sum "$dev") || damaged "readback"
 after=${after%% *}
 [ "$after" = "$expected" ] || damaged "readback $after does not match"
 log "result=written-synced-readback-verified readback=$after"
-echo "flash-boot2: verified, predecessor=$before"
+echo "flash-boot: verified, predecessor=$before"

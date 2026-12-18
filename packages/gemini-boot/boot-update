@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # After an update of gemini-boot, from its pacman hook: writes the new boot image and says so on
 # the desktop. If it was not written, boot-pending makes every login say it again, until
-# gemini-boot succeeds.
+# gemini boot write succeeds.
 pending=/var/lib/gemini/boot-pending
 notify() {
 	local bus uid
@@ -19,7 +19,7 @@ notify() {
 }
 mkdir -p "${pending%/*}"
 touch "$pending"
-if out=$(gemini-boot 2>&1); then
+if out=$(/usr/lib/gemini/cmd/boot-write 2>&1); then
 	echo "$out"
 	case $out in
 	*' already has this boot image: '*) ;;
@@ -27,7 +27,7 @@ if out=$(gemini-boot 2>&1); then
 	esac
 else
 	echo "$out" >&2
-	echo 'The new kernel is not in use yet. To write it: sudo gemini-boot' >&2
+	echo 'The new kernel is not in use yet. To write it: sudo gemini boot write' >&2
 	why=${out##*$'\n'}
-	notify 'The new kernel is not in use yet' "${why#gemini-boot: }. To write it, run: sudo gemini-boot"
+	notify 'The new kernel is not in use yet' "${why#gemini boot write: }. To write it, run: sudo gemini boot write"
 fi

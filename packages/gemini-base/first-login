@@ -66,7 +66,7 @@ tell() {
     [ "$tries" -lt 20 ]
 }
 [ ! -e /var/lib/gemini/boot-pending ] ||
-    tell 'The new kernel is not in use yet' 'To write it, run: sudo gemini-boot'
+    tell 'The new kernel is not in use yet' 'To write it, run: sudo gemini boot write'
 last=$(sed -n 's/^\[\([^]]*\)\] \[PACMAN\] starting full system upgrade$/\1/p' /var/log/pacman.log 2>/dev/null | tail -n 1)
 [ -n "$last" ] && last=$(date -d "$last" +%s 2>/dev/null) || exit 0
 now=$(date +%s)
