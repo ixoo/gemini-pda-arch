@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: MIT
 # Umbriel, Noctalia's wlroots compositor (owner, 2026-11-08: "replace Niri with Umbriel and
-# Noctalia"). Release 1.0.0, which Arch ships as 1.0.0-1; pkgrel 1.2 is newer, and its next
-# release replaces it. Follows Arch's recipe, without xdg-desktop-portal-umbriel (screen
+# Noctalia"). Arch's 1.1.0-1. This project's repository comes first in pacman.conf, so Arch's next
+# release does not replace this one: card/arch-check.py says when it is behind. Follows Arch's
+# recipe, without xdg-desktop-portal-umbriel (screen
 # sharing and input capture only), and with
 # gemini-keyboard.patch: whole Gemini keymap files, and Mod5 (Fn) in keybinds; and with
 # gemini-cheatsheet.patch: a cheatsheet that fits the 864x432 desktop; and with
 # gemini-output-name.patch: a name for the EDID-less DSI panel; and with
 # gemini-color-representation.patch: a YUV client's BT.709/BT.2020 tag honoured (2026-11-12); and with
 # gemini-background-frame.patch: no 10 Hz frame tick while no window needs it (2026-11-13); and with
-# gemini-fullscreen-overhang.patch: a fullscreen column clear of its neighbours past a panel (2026-11-14); and with
 # gemini-scanout-transform.patch: a fullscreen client drawn in the panel's rotation is scanned out directly
-# (owner, 2026-12-10).
+# (owner, 2026-12-10). Umbriel 1.1.0 keeps a fullscreen column clear of its neighbours past a panel
+# itself, so gemini-fullscreen-overhang.patch is gone.
 pkgname=umbriel
-pkgver=1.0.0
-pkgrel=1.2
+pkgver=1.1.0
+pkgrel=1.1
 pkgdesc='A Wayland compositor built on wlroots'
 arch=('aarch64')
 url='https://github.com/noctalia-dev/umbriel'
@@ -25,8 +26,8 @@ makedepends=('meson' 'ninja' 'nlohmann-json' 'pkgconf' 'wayland-protocols')
 options=('!debug')
 source=("umbriel-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz" gemini-keyboard.patch
         gemini-cheatsheet.patch gemini-output-name.patch gemini-color-representation.patch
-        gemini-background-frame.patch gemini-fullscreen-overhang.patch gemini-scanout-transform.patch)
-sha256sums=('d10ef32170a990f06137e2b6854f7990cacb3416b5141367c66a8478fa274e05' SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+        gemini-background-frame.patch gemini-scanout-transform.patch)
+sha256sums=('b1032404060f4c0d5e783ac0bf3acde70e0f49a2f67c85c3b998cdbad230d13c' SKIP SKIP SKIP SKIP SKIP SKIP)
 
 prepare() {
     patch -d "umbriel-${pkgver}" -p1 <gemini-keyboard.patch
@@ -34,16 +35,20 @@ prepare() {
     patch -d "umbriel-${pkgver}" -p1 <gemini-output-name.patch
     patch -d "umbriel-${pkgver}" -p1 <gemini-color-representation.patch
     patch -d "umbriel-${pkgver}" -p1 <gemini-background-frame.patch
-    patch -d "umbriel-${pkgver}" -p1 <gemini-fullscreen-overhang.patch
     patch -d "umbriel-${pkgver}" -p1 <gemini-scanout-transform.patch
 }
 
 build() {
-    arch-meson "umbriel-${pkgver}" build -Db_ndebug=true -Dtests=disabled -Dharness=disabled
+    arch-meson "umbriel-${pkgver}" build -Dinit=systemd -Db_ndebug=true -Dtests=disabled -Dharness=disabled
     meson compile -C build
 }
 
 package() {
+    # The libraries it links to, so pacman refuses an update that would leave it without one.
+    depends+=('libcairo.so' 'libdisplay-info.so' 'libEGL.so' 'libeis.so' 'libGLESv2.so' 'libglib-2.0.so'
+              'libgobject-2.0.so' 'libinput.so' 'libjemalloc.so' 'liblcms2.so' 'libpango-1.0.so'
+              'libpangocairo-1.0.so' 'libpixman-1.so' 'libtomlplusplus.so' 'libudev.so'
+              'libwayland-server.so' 'libwlroots-0.20.so' 'libxkbcommon.so')
     DESTDIR="$pkgdir" meson install -C build --no-rebuild
     install -Dm644 "umbriel-${pkgver}/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

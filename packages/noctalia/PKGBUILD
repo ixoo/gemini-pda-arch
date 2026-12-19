@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: MIT
-# Noctalia, the repository's 5.7.0 recipe (Arch's packaging, by Peter Jung and the Noctalia
+# Noctalia, the repository's 5.8.0 recipe (Arch's packaging, by Peter Jung and the Noctalia
 # team), rebuilt with gemini-cpu-name.patch: arm64 has no "model name" in /proc/cpuinfo, so
 # Noctalia's System panel said "Unknown CPU" (owner, 2026-11-10), and with
 # gemini-battery-temp.patch: the battery temperature in the Power tab, and
 # gemini-power-compact.patch: a more compact battery card (owner, 2026-11-11), and with
 # gemini-idle-resume.patch: idle behaviors re-armed after a resume, so a timer wake suspends
-# again (owner, 2026-12-09). pkgrel 1.1 is newer than the repository's 5.7.0-1, and its next
-# release replaces it. Moved from 5.4.1 with the root's -Syu (2026-12-09).
+# again (owner, 2026-12-09). This project's repository comes first in pacman.conf, so Arch's
+# next release does not replace this one: card/arch-check.py says when it is behind.
 _pkgname=noctalia
 pkgname=noctalia
-pkgver=5.7.0
+pkgver=5.8.0
 pkgrel=1.1
 pkgdesc='A sleek, customizable desktop shell crafted for Wayland'
 arch=('aarch64')
@@ -27,7 +27,7 @@ makedepends=('meson' 'ninja' 'nlohmann-json' 'pkgconf' 'stb' 'wayland-protocols'
 source=("${_pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz"
         gemini-cpu-name.patch gemini-battery-temp.patch gemini-power-compact.patch
         gemini-idle-resume.patch)
-sha256sums=('994d8c33051bc7abac63196e308ea668210d87cf41d7f4bbc408d5d371e37457' SKIP SKIP SKIP SKIP)
+sha256sums=('94f50753f26c9ff382b09e9c9e63389a090bc547611e370e9d35a7bb5c3af0fc' SKIP SKIP SKIP SKIP)
 
 prepare() {
     patch -d "${_pkgname}-${pkgver}" -p1 <gemini-cpu-name.patch
@@ -48,6 +48,14 @@ build() {
 }
 
 package() {
+    # The libraries it links to, so pacman refuses an update that would leave it without one.
+    depends+=('libcairo.so' 'libcurl.so' 'libEGL.so' 'libfontconfig.so' 'libfreetype.so' 'libgio-2.0.so'
+              'libGLESv2.so' 'libglib-2.0.so' 'libgobject-2.0.so' 'libharfbuzz.so' 'libjemalloc.so'
+              'libjxl.so' 'libjxl_threads.so' 'libpam.so' 'libpango-1.0.so' 'libpangocairo-1.0.so'
+              'libpangoft2-1.0.so' 'libpipewire-0.3.so' 'libpolkit-agent-1.so' 'libpolkit-gobject-1.so'
+              'librsvg-2.so' 'libsdbus-c++.so' 'libsecret-1.so' 'libsndfile.so' 'libsodium.so'
+              'libtomlplusplus.so' 'libwayland-client.so' 'libwayland-egl.so' 'libwebp.so'
+              'libwebpdemux.so' 'libwireplumber-0.5.so' 'libxkbcommon.so' 'libxml2.so')
     meson install -C build-release --destdir "${pkgdir}"
     install -Dm644 "${_pkgname}-${pkgver}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
     install -Dm644 "${_pkgname}-${pkgver}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
