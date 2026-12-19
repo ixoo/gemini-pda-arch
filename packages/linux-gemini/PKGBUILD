@@ -5,7 +5,7 @@
 pkgbase=linux-gemini
 pkgname=(linux-gemini linux-gemini-headers)
 pkgver=7.3.8
-pkgrel=2
+pkgrel=3
 pkgdesc='Linux for the Gemini PDA'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-linux'
@@ -13,7 +13,7 @@ license=('GPL-2.0-only')
 # The configuration in the kernel names pahole's version, so it is always there.
 makedepends=('bc' 'cpio' 'gettext' 'git' 'jq' 'libelf' 'openssl' 'pahole' 'perl' 'python' 'tar' 'xz')
 options=('!debug' '!strip')
-_commit=eed590a93dd54030b42e024db64cf57e45d96add
+_commit=40179f28da2657dbd19584b8b817a8a0c57a9ebd
 _profile=mt6797-a53-release
 source=("https://cdn.kernel.org/pub/linux/kernel/v${pkgver%%.*}.x/linux-$pkgver.tar.xz"
         "git+https://github.com/ixoo/gemini-pda-linux.git#commit=$_commit")
