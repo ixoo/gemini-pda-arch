@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Runs idle-timeout in the desktop's session when the charger comes or goes. Noctalia's hooks
+# follow the battery's state, which does not always change with the cable: with a full battery
+# the Gemini kept the charger's settings on battery, so it never slept (2026-12-19).
+# Run by udev (charger-changed.rules) on each change of the charger supply, most of which are
+# not the cable.
+# usage: charger-changed ONLINE
+last=/run/gemini/charger-online
+[ "$(cat "$last" 2>/dev/null)" = "$1" ] && exit 0
+mkdir -p "${last%/*}" && echo "$1" >"$last"
+for pid in $(pidof noctalia); do
+    display=$(tr '\0' '\n' <"/proc/$pid/environ" | sed -n 's/^WAYLAND_DISPLAY=//p')
+    systemd-run --quiet --collect --no-block --user --machine="$(stat -c %U "/proc/$pid")@" \
+        --setenv=WAYLAND_DISPLAY="$display" /usr/lib/gemini/idle-timeout
+done

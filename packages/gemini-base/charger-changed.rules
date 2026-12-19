@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+# The charger came or went: the screen, sleep and CPU settings follow it (charger-changed).
+ACTION=="change", SUBSYSTEM=="power_supply", KERNEL=="bq25890-charger-*", \
+  RUN+="/usr/lib/gemini/charger-changed $attr{online}"

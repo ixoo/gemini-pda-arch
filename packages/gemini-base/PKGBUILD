@@ -62,7 +62,7 @@ source=(gemini-modules.service modules-load.conf gemini-audio.service audio-star
         gemini-battery-capacity.service battery-calibrate gemini AGENTS.md idle-timeout
         battery-guard battery-guard.conf gemini-battery-guard.service upower.conf dma-heap.rules mpv.conf
         gemini-no-av1.user.js noctalia-power.toml gemini-serial-console.service usb-autosuspend.rules
-        cpus-dark gemini-sodi.service sudoers-cpus-dark lid-unplug lid-unplug.rules spm-sleep.conf
+        cpus-dark gemini-sodi.service sudoers-cpus-dark lid-unplug lid-unplug.rules charger-changed charger-changed.rules spm-sleep.conf
         cpu-profile power-profiles.c gemini-power-profiles.service power-profiles.dbus-service
         power-profiles.dbus-policy vconsole-setup.service upower-order.conf gemini-big-cores.service
         wifi-power-save wifi-power-save.rules qutebrowser qt-location.c gemini.gpg gemini-trusted
@@ -71,7 +71,7 @@ source=(gemini-modules.service modules-load.conf gemini-audio.service audio-star
         "gemini.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             '56baafdde43da9e3d66474f231a9bfd9d8d9fda40cd4c4af939ae1251db426cb'
@@ -199,6 +199,9 @@ package() {
     # Suspend when the charger goes away with the lid closed.
     install -Dm755 lid-unplug "$pkgdir/usr/lib/gemini/lid-unplug"
     install -Dm644 lid-unplug.rules "$pkgdir/usr/lib/udev/rules.d/63-gemini-lid-unplug.rules"
+    # The screen, sleep and CPU settings follow the charger.
+    install -Dm755 charger-changed "$pkgdir/usr/lib/gemini/charger-changed"
+    install -Dm644 charger-changed.rules "$pkgdir/usr/lib/udev/rules.d/65-gemini-charger-changed.rules"
     install -Dm644 gemini-sodi.service "$pkgdir/usr/lib/systemd/system/gemini-sodi.service"
     ln -s ../gemini-sodi.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/gemini-sodi.service"
     # The internal UART powers down: no getty on it (systemd's generator starts one for every

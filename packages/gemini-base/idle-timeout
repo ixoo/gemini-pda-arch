@@ -13,7 +13,10 @@
 # Noctalia forgets that it turned them off when its idle settings reload, so no later input
 # would, and cpu-profile refuses a change while cpus-dark holds CPUs. With the lid closed the
 # screen stays off until Umbriel sees the lid open.
-# usage: idle-timeout (from Noctalia's started and battery_* hooks)
+# One run at a time, so the last one to read the charger is the last one to write.
+# usage: idle-timeout (from Noctalia's started and battery_* hooks, and from charger-changed)
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/gemini-idle-timeout.lock"
+flock 9
 file=${XDG_CONFIG_HOME:-$HOME/.config}/noctalia/50-gemini-idle.toml
 # On battery the device also suspends after 10 min idle (owner, 2026-11-24), without locking
 # first; on the charger it doesn't. The charger chip says which: the battery's status still
