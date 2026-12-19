@@ -103,6 +103,10 @@ Nothing loads it by itself; use `modprobe`, or name it in a file in `/etc/module
 gives the same list as data, for scripts and agents. They were renamed once; [MIGRATING.md](MIGRATING.md) has the
 old names.
 
+**For AI agents** on the Gemini, `~/AGENTS.md` describes the device, the `gemini` command and the rules that
+keep the Gemini's own storage safe. It is a link to [the packaged file](packages/gemini-base/AGENTS.md), which
+follows updates; to add your own instructions, replace the link with your own file, as its last section says.
+
 The card has no known password and no SSH server running. To start one, now and at every start, run
 `sudo systemctl enable --now sshd`.
 

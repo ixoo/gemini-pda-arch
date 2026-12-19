@@ -54,6 +54,18 @@ if [ ! -e "$state/noctalia-power-linked" ]; then
     fi
 fi
 
+# The agents' instructions: ~/AGENTS.md, a link to the packaged file, which follows its updates. An
+# agent started in the home reads it; whether one started in a folder below looks up to it depends
+# on the agent. Linked once, like the files above: a file of that name the user already has stays,
+# and a removed link stays removed.
+if [ ! -e "$state/agents-linked" ]; then
+    if [ -e "$HOME/AGENTS.md" ] || [ -L "$HOME/AGENTS.md" ]; then
+        touch "$state/agents-linked"
+    else
+        ln -s /usr/share/gemini/AGENTS.md "$HOME/AGENTS.md" && touch "$state/agents-linked"
+    fi
+fi
+
 # What to know about updates, at every login (owner, 2026-12-18): a kernel that could not be
 # written, and once a week, that the last full update is more than a week old. No timer and no
 # network, so it never wakes the Gemini.

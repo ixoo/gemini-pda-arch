@@ -59,7 +59,7 @@ source=(gemini-modules.service modules-load.conf gemini-audio.service audio-star
         umbriel.toml noctalia.toml mt6797-mt6351.conf HiFi.conf firstboot gemini-firstboot.service
         umbriel-session first-login sleep-radios sleep.conf geoclue.conf hw-load gemini-hw@.service hw-radio.conf
         charge-limit charge-limit.rules battery-capacity battery-capacity.rules
-        gemini-battery-capacity.service battery-calibrate gemini idle-timeout
+        gemini-battery-capacity.service battery-calibrate gemini AGENTS.md idle-timeout
         battery-guard battery-guard.conf gemini-battery-guard.service upower.conf dma-heap.rules mpv.conf
         gemini-no-av1.user.js noctalia-power.toml gemini-serial-console.service usb-autosuspend.rules
         cpus-dark gemini-sodi.service sudoers-cpus-dark lid-unplug lid-unplug.rules spm-sleep.conf
@@ -71,7 +71,7 @@ source=(gemini-modules.service modules-load.conf gemini-audio.service audio-star
         "gemini.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             '56baafdde43da9e3d66474f231a9bfd9d8d9fda40cd4c4af939ae1251db426cb'
@@ -154,6 +154,9 @@ package() {
     # (gemini-boot's boot-write). gemini battery calibrate was gemini-battery-calibrate until 96.
     install -Dm755 gemini "$pkgdir/usr/bin/gemini"
     install -Dm755 battery-calibrate "$pkgdir/usr/lib/gemini/cmd/battery-calibrate"
+    # What any agent on the Gemini should know: the device, the gemini command and the rules that
+    # keep the eMMC and the boot partitions safe. first-login links it into each home.
+    install -Dm644 AGENTS.md "$pkgdir/usr/share/gemini/AGENTS.md"
     # A voltage backstop for UPower's percentage policy, whose defaults stay (20/5/2 %), with
     # a clean poweroff as its critical action.
     install -Dm644 upower.conf "$pkgdir/etc/UPower/UPower.conf.d/50-gemini.conf"
