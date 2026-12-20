@@ -4,21 +4,12 @@ Arch Linux ARM on a microSD card for the Gemini PDA, with a mainline Linux 7.3.8
 
 ## New
 
-- **The battery level no longer drops when you unplug.** After a few minutes idle on the charger, pulling the cable could take the level down by about ten points at once, though the battery had lost nothing.
-- **The GPU no longer stalls with the screen off.** On battery, the deep idle state held up drawing that was still running, long enough for the kernel to give up on it and reset the GPU at times.
-- **One command, `gemini`,** for what is special to the Gemini. `gemini help` lists what it can do. Two commands have new names, with no aliases:
+- **Wi-Fi answers much faster while you use it.** The Wi-Fi chip dozes when the driver leaves it alone, and the driver did so too soon, so replies waited inside it for about a third of a second, and SSH felt slow for it. The driver now keeps the chip awake until the link has been quiet for a second. After a longer pause, the first reply can still take about a second: on a quiet link the driver looks for new data only once a second, to save battery.
+- **Unplugging always switches to the battery settings.** With a full battery, the Gemini could miss that the cable was gone: it kept the settings for the charger, at full speed, and never went to sleep by itself.
+- **Umbriel 1.1.0 and Noctalia 5.8.0,** the desktop, as in Arch Linux ARM. Notifications now show above a fullscreen window. `pacman` now refuses an update that would leave the desktop without a library it needs.
+- **`~/AGENTS.md`, for AI agents** you run on the Gemini: what the device is, its `gemini` command, and what must never be written. No agent is included. Remove the link if you don't want it; it stays removed.
 
-  | Before | Now |
-  | --- | --- |
-  | `sudo gemini-boot` | `sudo gemini boot write` |
-  | `sudo gemini-battery-calibrate` | `sudo gemini battery calibrate` |
-
-  Only your own scripts or notes need a change. [MIGRATING.md](https://github.com/ixoo/gemini-pda-arch/blob/main/MIGRATING.md) has the details.
-- **You can build kernel modules.** The kernel is now a package like any other, `linux-gemini`, with its headers in `linux-gemini-headers`. A module you build stays on the card across starts; build it again after a kernel update. [How to](https://github.com/ixoo/gemini-pda-arch#install-it).
-
-**Use this release's installer** for a new card. An older one stops before it writes the boot partition, because a file it looks for has moved.
-
-What else is recent is in the notes of [v2.2.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.2.0), in which kernel updates write themselves, and [v2.1.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.1.1).
+What else is recent is in the notes of [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), with the new `gemini` command, whose two commands replace older names, and [v2.2.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.2.0), in which kernel updates write themselves.
 
 > **This is unfinished software. You use it at your own risk.** It can lose your data, stop working or damage your device, and it comes with no warranty and no promise of support. Back up your Gemini first. Don't rely on it for calls, alarms or anything important.
 
@@ -36,14 +27,15 @@ The installer and the package list, which holds the checksum of every package, h
 
 ## What was tested
 
-New in this release, with trial builds of it:
+New in this release, with trial builds of it, on the author's Gemini:
 
-- **Battery level:** three unplugs on the author's Gemini, each after more than five minutes idle on the charger, at 100 %. No jump. The jump had been seen at 85 %, where it was not tried again; a replay of recorded readings has none.
-- **GPU:** the same drawing with the screen off and the deep idle state allowed, four minutes before and after. Before, 115 of 2,061 jobs took over 300 ms, up to 506; after, none of 4,816 took over 43. With nothing to draw, the Gemini still spent 35 of 40 seconds in that state. Timeouts with the screen on, seen once in a video call, have another cause, which is not known.
-- **The update:** `pacman` wrote and checked the new boot image on the author's Gemini, three times, from one kernel to another. The last of them is the image of this release, built on trial: it started from `boot2` with no new kernel warnings, and the GPU check passed again on it, for a minute each way.
-- **The `gemini` command:** its help, its errors and `gemini boot write`, on the author's Gemini. Not a whole `gemini battery calibrate`, which takes a charge cycle.
-- **The installer,** on a copy of a real Gemian in a virtual machine: the whole installation, then `restore`, which put `boot2` back byte for byte. The other boot partitions kept their contents. The card it made then started in an [emulated Gemini](https://github.com/ixoo/gemini-pda-qemu), from the first start's pages to the desktop, and again after switching off.
-- **Kernel modules:** in the emulated Gemini, a small one, built with the headers package and named in `/etc/modules-load.d`, was still there after a restart and loaded. Not tried on a real Gemini.
+- **Wi-Fi:** the driver with and without the change, loaded twice each in turn. A ping to the access point once a second took 217 to 469 ms on average before, and 29 to 52 after; to the internet, about 220 and about 30. Downloads were no slower. On a quiet link the driver woke as often as before. With the release's own kernel, on the charger and then on battery after a sleep, the Gemini's pings once a second to the access point took about 15 ms on average. With three seconds between them, about half took longer than a quarter of a second, and up to 1.1 seconds. From another computer to the Gemini, about one ping in five at once a second was as slow. With the once-a-second saving switched off, none took more than 0.16 seconds. The battery draw was not measured.
+- **The charger:** three unplugs and three plugs, each with the screen, sleep and CPU settings right within two seconds.
+- **The desktop:** typing, the Fn keys for brightness and sound, the launcher, the control centre, the overview, a fullscreen window, and a 1080p video decoded in hardware, which dropped up to 27 frames in its first seconds and none after. With the release's own kernel, on battery, it went to sleep by itself after ten minutes, woke at a key, and had Wi-Fi again in about three seconds. Not tried: the lid, sound by ear, Bluetooth devices, and video in the browser.
+- **The update:** this release's packages, installed from files on a Gemini with v2.3.0's kernel. `pacman` wrote the new boot image to `boot2`, read it back the same, and the Gemini started with it.
+- **`AGENTS.md`:** that the link appears once and stays removed. No agent has been tried with it.
+
+The installer has not changed since [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), whose notes say how it was tested. It was not run again with these packages.
 
 `boot3` is untried on a real Gemini.
 
