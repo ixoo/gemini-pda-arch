@@ -59,12 +59,12 @@ sed -e 's,^Include *= */etc/,Include = '"$root"'/etc/,' -e '/^CheckSpace/d' -e '
 	-e '/^DisableSandbox/d' \
 	-e '/^\[gemini\]/,/^$/{s/^SigLevel.*/SigLevel = Never/;s,^Server.*,Server = file://'"$repo"',}' \
 	"$conf" >"$work/pacman.conf"
-# Arch Linux ARM's keys, as the card's keyring has them; its --populate does the same.
-pacman-key --gpgdir "$keys/pacman" --init >/dev/null 2>&1
-pacman-key --gpgdir "$keys/pacman" --add "$root/usr/share/pacman/keyrings/archlinuxarm.gpg" >/dev/null 2>&1
-while IFS=: read -r key _; do
-	[ -z "$key" ] || pacman-key --gpgdir "$keys/pacman" --lsign-key "$key" </dev/null >/dev/null 2>&1
-done <"$root/usr/share/pacman/keyrings/archlinuxarm-trusted"
+# Arch Linux ARM's keys, trusted as the card's own list says, in a key store of their own. With gpg
+# itself, as Debian's pacman-key needs parts of makepkg.
+mkdir -m 700 "$keys/pacman"
+gpg -q --homedir "$keys/pacman" --batch --import "$root/usr/share/pacman/keyrings/archlinuxarm.gpg" 2>/dev/null
+sed -n 's/^\([0-9A-F]\{40\}\):.*/\1:6:/p' "$root/usr/share/pacman/keyrings/archlinuxarm-trusted" |
+	gpg -q --homedir "$keys/pacman" --batch --import-ownertrust
 pacman --config "$work/pacman.conf" --root "$root" --dbpath "$root/var/lib/pacman" \
 	--cachedir "$root/var/cache/pacman/pkg" --gpgdir "$keys/pacman" --arch aarch64 \
 	--noconfirm --needed -Syuw "${PACKAGES[@]}"
