@@ -5,7 +5,7 @@ Arch Linux ARM on a microSD card for the Gemini PDA, with a mainline Linux 7.3.8
 ## New
 
 - **Installing and updating work again.** Arch Linux ARM updated a display library that the desktop and the video player were built against, so the installer stopped at its download, and `pacman -Syu` stopped too. Umbriel and mpv are built again against the new one.
-- **Every release is now tried in an emulated Gemini before it is signed:** a new card, made from its packages, has to start and get to the desktop.
+- **A release can now be tried in an emulated Gemini before it is signed:** a new card, made from its packages, has to start and get to the desktop. The test takes long, so it runs only when asked, on GitHub or on any Linux computer with pacman.
 
 Everything else is as in [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1), with faster Wi-Fi and the settings that follow the charger, and [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), with the new `gemini` command.
 
