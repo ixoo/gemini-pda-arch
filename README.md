@@ -164,17 +164,23 @@ GitHub builds, signs and publishes it, with [release.yml](.github/workflows/rele
    [gemini-pda-linux](https://github.com/ixoo/gemini-pda-linux) in `linux-gemini`'s recipe, and raise both its
    version and `gemini-boot`'s.
 2. Write [RELEASE_NOTES.md](RELEASE_NOTES.md), commit, and push a tag such as `v2.0.1`.
-3. When the build is done, the packages are tested in the emulated Gemini of
-   [gemini-pda-qemu](https://github.com/ixoo/gemini-pda-qemu), by
-   [emulator-test.sh](card/emulator-test.sh): a new card, made from them as the installer does, has to get
-   through its first start to the desktop. It has no firmware, and the emulator has no radios, sound or sleep.
-   The run keeps the logs and pictures as `emulator`.
-4. If that passed, GitHub asks the maintainer. Once approved, the last job signs everything and publishes it:
-   the packages first, then the release with the installer.
+3. When the build is done, GitHub asks the maintainer. Once approved, the last job signs everything and
+   publishes it: the packages first, then the release with the installer.
 
 To try a build first, run the workflow by hand, on the Actions page. It publishes nothing, and leaves the packages in
 the run's `out` file, to install on a Gemini with `sudo pacman -U FILE`. **Do that before you approve a release:** an
 approved one reaches every Gemini with its next update.
+
+Test those packages in the emulated Gemini of [gemini-pda-qemu](https://github.com/ixoo/gemini-pda-qemu) too, before
+the tag. [emulator-test.sh](card/emulator-test.sh) makes a new card from them as the installer does, and it has to get
+through its first start to the desktop. It runs on any Linux host with pacman, as root, and takes some 40 minutes:
+
+```
+sudo card/emulator-test.sh out/repo ../gemini-pda-qemu /tmp/emulator
+```
+
+The card has no firmware, and the emulator has no radios, sound or sleep. The workflow runs the same test when
+asked, with `emulate` ticked; it is off by default, as it takes long.
 
 The signing keys are two secrets of the `release` environment, `ED25519_KEY` and `MLDSA_KEY`, which no job gets
 before the approval. The build never has them.

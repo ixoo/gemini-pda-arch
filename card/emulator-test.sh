@@ -9,8 +9,9 @@
 #   WORK_DIR  new; gets the card, and in run/ the logs and pictures of the test
 #
 # Unlike a real card: no firmware from Gemian, so sound, Wi-Fi, Bluetooth and GPS have none, and
-# the list is not checked against a signature, as it is not signed yet. Needs an aarch64 host:
-# the card's own pacman downloads its packages.
+# the list is not checked against a signature, as it is not signed yet. Any Linux host with
+# pacman will do, also one that is not aarch64: its pacman only downloads, as gemini-install's
+# does, and nothing runs on the card before the emulator starts it.
 set -euo pipefail
 
 FINGERPRINT=68B3537F39A313B3E574D06777193F152BDBE6A6
@@ -22,10 +23,6 @@ REPO=https://github.com/ixoo/gemini-pda-arch/releases/download/packages
 
 [ "$#" -eq 3 ] || { sed -n '6,9p' "$0" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "emulator-test: run as root" >&2; exit 2; }
-[ "$(uname -m)" = aarch64 ] || { echo "emulator-test: needs an aarch64 host" >&2; exit 2; }
-if [ -z "${EMULATOR_TEST_NS:-}" ]; then
-	exec env EMULATOR_TEST_NS=1 unshare --mount --propagation private "$0" "$@"
-fi
 here=$(cd "$(dirname "$0")/.." && pwd)
 repo=$(cd "$1" && pwd)
 qemu=$(cd "$2" && pwd)
@@ -56,34 +53,22 @@ awk -v repo="$REPO" '$0 == "[core]" {
 	print "[gemini]\nSigLevel = Required"
 	print "Server = " repo "\n" } { print }' "$conf" >"$conf.new"
 mv "$conf.new" "$conf"
-sed -e '/^DownloadUser/d' -e 's/^\[options\]/&\nDisableSandbox/' \
-	-e '/^\[gemini\]/,/^$/{s/^SigLevel.*/SigLevel = Never/;s,^Server.*,Server = file:///repo,}' \
-	"$conf" >"$root/run/pacman.conf"
-
-mount --bind "$root" "$root"
-mount -t proc proc "$root/proc"
-mount -t tmpfs -o mode=0755 tmpfs "$root/dev"
-for node in 'null 3' 'zero 5' 'full 7' 'random 8' 'urandom 9'; do
-	# shellcheck disable=SC2086 # name and minor
-	set -- $node
-	mknod -m 666 "$root/dev/$1" c 1 "$2"
-done
-ln -s /proc/self/fd "$root/dev/fd"
-mkdir "$root/repo"
-mount --bind -o ro "$repo" "$root/repo"
-rm -f "$root/etc/resolv.conf"
-cp -L /etc/resolv.conf "$root/etc/resolv.conf"
-in_root() { chroot "$root" /usr/bin/env -i PATH=/usr/bin LANG=C "$@"; }
-in_root pacman-key --gpgdir /run/keys --init >/dev/null 2>&1
-in_root pacman-key --gpgdir /run/keys --populate archlinuxarm >/dev/null 2>&1
-in_root pacman --config /run/pacman.conf --gpgdir /run/keys --noconfirm --needed -Syuw "${PACKAGES[@]}"
-in_root gpgconf --homedir /run/keys --kill all
-# gpg-agent can still hold them; the namespace ends with this script anyway.
-umount -l "$root/repo" "$root/dev" "$root/proc"
-rmdir "$root/repo"
-find "$root/run" -mindepth 1 -delete
-rm "$root/etc/resolv.conf"
-ln -s ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
+# The same for the host's pacman, with this repository for the download: its paths on the card,
+# and no options that pacman 6 does not know.
+sed -e 's,^Include *= */etc/,Include = '"$root"'/etc/,' -e '/^CheckSpace/d' -e '/^DownloadUser/d' \
+	-e '/^DisableSandbox/d' \
+	-e '/^\[gemini\]/,/^$/{s/^SigLevel.*/SigLevel = Never/;s,^Server.*,Server = file://'"$repo"',}' \
+	"$conf" >"$work/pacman.conf"
+# Arch Linux ARM's keys, as the card's keyring has them; its --populate does the same.
+pacman-key --gpgdir "$keys/pacman" --init >/dev/null 2>&1
+pacman-key --gpgdir "$keys/pacman" --add "$root/usr/share/pacman/keyrings/archlinuxarm.gpg" >/dev/null 2>&1
+while IFS=: read -r key _; do
+	[ -z "$key" ] || pacman-key --gpgdir "$keys/pacman" --lsign-key "$key" </dev/null >/dev/null 2>&1
+done <"$root/usr/share/pacman/keyrings/archlinuxarm-trusted"
+pacman --config "$work/pacman.conf" --root "$root" --dbpath "$root/var/lib/pacman" \
+	--cachedir "$root/var/cache/pacman/pkg" --gpgdir "$keys/pacman" --arch aarch64 \
+	--noconfirm --needed -Syuw "${PACKAGES[@]}"
+gpgconf --homedir "$keys/pacman" --kill all
 mkdir -p "$root/var/lib/gemini" "$root/etc/gemini"
 echo "${PACKAGES[*]}" >"$root/var/lib/gemini/finish-packages"
 install -m 755 "$here/install/finish-root" "$root/var/lib/gemini/finish-root"
