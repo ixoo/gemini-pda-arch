@@ -84,9 +84,48 @@ jobs:
             ${{ runner.temp }}/out/image-packages.txt
           retention-days: 30
 
-  sign:
+  # The packages in the emulated Gemini, from a new card's first start to the desktop. It runs
+  # nothing of the device's radios, sound or sleep, and is no test on a Gemini.
+  emulate:
     needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name == 'push' || inputs.sign) }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ixoo/gemini-pda-qemu
+          ref: a700ed5f671c88e8c8b51532210772d5da5b2ff2
+          path: qemu
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gdisk libarchive-tools libfdt-dev \
+            libglib2.0-dev libpixman-1-dev python3-venv qemu-utils
+      - name: Build the emulator
+        run: qemu/build.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: out
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/out.tar" -C "$RUNNER_TEMP"
+      - name: Test
+        run: sudo card/emulator-test.sh "$RUNNER_TEMP/out/repo" qemu "$RUNNER_TEMP/emulator"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: emulator
+          path: |
+            ${{ runner.temp }}/emulator/run/*.log
+            ${{ runner.temp }}/emulator/run/*.txt
+            ${{ runner.temp }}/emulator/run/*.png
+          retention-days: 30
+
+  sign:
+    needs: [build, emulate]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.emulate.result == 'success' && (github.event_name == 'push' || inputs.sign) }}
     environment: release
     # OpenSSL 3.5 or later, for ML-DSA.
     runs-on: ubuntu-26.04
