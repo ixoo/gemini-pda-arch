@@ -14,7 +14,7 @@
 # itself, so gemini-fullscreen-overhang.patch is gone.
 pkgname=umbriel
 pkgver=1.1.0
-pkgrel=1.1
+pkgrel=2.1
 pkgdesc='A Wayland compositor built on wlroots'
 arch=('aarch64')
 url='https://github.com/noctalia-dev/umbriel'
