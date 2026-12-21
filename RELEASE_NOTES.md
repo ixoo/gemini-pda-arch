@@ -4,12 +4,10 @@ Arch Linux ARM on a microSD card for the Gemini PDA, with a mainline Linux 7.3.8
 
 ## New
 
-- **Wi-Fi answers much faster while you use it.** The Wi-Fi chip dozes when the driver leaves it alone, and the driver did so too soon, so replies waited inside it for about a third of a second, and SSH felt slow for it. The driver now keeps the chip awake until the link has been quiet for a second. After a longer pause, the first reply can still take about a second: on a quiet link the driver looks for new data only once a second, to save battery.
-- **Unplugging always switches to the battery settings.** With a full battery, the Gemini could miss that the cable was gone: it kept the settings for the charger, at full speed, and never went to sleep by itself.
-- **Umbriel 1.1.0 and Noctalia 5.8.0,** the desktop, as in Arch Linux ARM. Notifications now show above a fullscreen window. `pacman` now refuses an update that would leave the desktop without a library it needs.
-- **`~/AGENTS.md`, for AI agents** you run on the Gemini: what the device is, its `gemini` command, and what must never be written. No agent is included. Remove the link if you don't want it; it stays removed.
+- **Installing and updating work again.** Arch Linux ARM updated a display library that the desktop and the video player were built against, so the installer stopped at its download, and `pacman -Syu` stopped too. Umbriel and mpv are built again against the new one.
+- **Every release is now tried in an emulated Gemini before it is signed:** a new card, made from its packages, has to start and get to the desktop.
 
-What else is recent is in the notes of [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), with the new `gemini` command, whose two commands replace older names, and [v2.2.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.2.0), in which kernel updates write themselves.
+Everything else is as in [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1), with faster Wi-Fi and the settings that follow the charger, and [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), with the new `gemini` command.
 
 > **This is unfinished software. You use it at your own risk.** It can lose your data, stop working or damage your device, and it comes with no warranty and no promise of support. Back up your Gemini first. Don't rely on it for calls, alarms or anything important.
 
@@ -27,15 +25,12 @@ The installer and the package list, which holds the checksum of every package, h
 
 ## What was tested
 
-New in this release, with trial builds of it, on the author's Gemini:
+New in this release, with a trial build of it:
 
-- **Wi-Fi:** the driver with and without the change, loaded twice each in turn. A ping to the access point once a second took 217 to 469 ms on average before, and 29 to 52 after; to the internet, about 220 and about 30. Downloads were no slower. On a quiet link the driver woke as often as before. With the release's own kernel, on the charger and then on battery after a sleep, the Gemini's pings once a second to the access point took about 15 ms on average. With three seconds between them, about half took longer than a quarter of a second, and up to 1.1 seconds. From another computer to the Gemini, about one ping in five at once a second was as slow. With the once-a-second saving switched off, none took more than 0.16 seconds. The battery draw was not measured.
-- **The charger:** three unplugs and three plugs, each with the screen, sleep and CPU settings right within two seconds.
-- **The desktop:** typing, the Fn keys for brightness and sound, the launcher, the control centre, the overview, a fullscreen window, and a 1080p video decoded in hardware, which dropped up to 27 frames in its first seconds and none after. With the release's own kernel, on battery, it went to sleep by itself after ten minutes, woke at a key, and had Wi-Fi again in about three seconds. Not tried: the lid, sound by ear, Bluetooth devices, and video in the browser.
-- **The update:** this release's packages, installed from files on a Gemini with v2.3.0's kernel. `pacman` wrote the new boot image to `boot2`, read it back the same, and the Gemini started with it.
-- **`AGENTS.md`:** that the link appears once and stays removed. No agent has been tried with it.
+- **A new card, in the emulated Gemini:** made from these packages and Arch Linux ARM as the installer makes it, but without the firmware from Gemian. Its first start installed the packages and got to the desktop, with nothing unexpected in the system's log. Before the rebuild, the same test stopped at the download.
+- **The update, on the author's Gemini:** Umbriel and mpv together with Arch Linux ARM's new library, in one `pacman -Syu`. The desktop started again with them, and a 1080p video played, decoded in hardware.
 
-The installer has not changed since [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), whose notes say how it was tested. It was not run again with these packages.
+The installer has not changed since [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), whose notes say how it was tested. It was not run again on a Gemini with these packages. [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1) says how its changes were tested.
 
 `boot3` is untried on a real Gemini.
 

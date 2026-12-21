@@ -164,8 +164,13 @@ GitHub builds, signs and publishes it, with [release.yml](.github/workflows/rele
    [gemini-pda-linux](https://github.com/ixoo/gemini-pda-linux) in `linux-gemini`'s recipe, and raise both its
    version and `gemini-boot`'s.
 2. Write [RELEASE_NOTES.md](RELEASE_NOTES.md), commit, and push a tag such as `v2.0.1`.
-3. When the build is done, GitHub asks the maintainer. Once approved, the last job signs everything and
-   publishes it: the packages first, then the release with the installer.
+3. When the build is done, the packages are tested in the emulated Gemini of
+   [gemini-pda-qemu](https://github.com/ixoo/gemini-pda-qemu), by
+   [emulator-test.sh](card/emulator-test.sh): a new card, made from them as the installer does, has to get
+   through its first start to the desktop. It has no firmware, and the emulator has no radios, sound or sleep.
+   The run keeps the logs and pictures as `emulator`.
+4. If that passed, GitHub asks the maintainer. Once approved, the last job signs everything and publishes it:
+   the packages first, then the release with the installer.
 
 To try a build first, run the workflow by hand, on the Actions page. It publishes nothing, and leaves the packages in
 the run's `out` file, to install on a Gemini with `sudo pacman -U FILE`. **Do that before you approve a release:** an
