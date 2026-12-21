@@ -78,7 +78,8 @@ in_root pacman-key --gpgdir /run/keys --init >/dev/null 2>&1
 in_root pacman-key --gpgdir /run/keys --populate archlinuxarm >/dev/null 2>&1
 in_root pacman --config /run/pacman.conf --gpgdir /run/keys --noconfirm --needed -Syuw "${PACKAGES[@]}"
 in_root gpgconf --homedir /run/keys --kill all
-umount "$root/repo" "$root/dev" "$root/proc"
+# gpg-agent can still hold them; the namespace ends with this script anyway.
+umount -l "$root/repo" "$root/dev" "$root/proc"
 rmdir "$root/repo"
 find "$root/run" -mindepth 1 -delete
 rm "$root/etc/resolv.conf"
