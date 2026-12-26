@@ -50,6 +50,10 @@ holds now. Choose the one whose system you don't need: it is replaced, and
    sudo ./gemini-install
    ```
 
+   To download Arch Linux ARM from a closer mirror, set `ARCH_MIRROR` to its base URL, the one under
+   which `os/` and `aarch64/` are served: `sudo ARCH_MIRROR=http://... ./gemini-install`. The
+   installer uses it for the archive and for the card's package mirror list.
+
 3. Read what it says, and answer its questions: whether to go on, which boot partition, and whether to erase
    the card. It downloads about 1.5 GB. At the end it says which keys start the new system, and which Gemian.
 4. Unplug the charger: with it, the Gemini starts again by itself, in a charging mode that cannot start

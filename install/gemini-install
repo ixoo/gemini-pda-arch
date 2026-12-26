@@ -19,7 +19,10 @@ set -eu
 ALPINE=alpine-minirootfs-3.22.8-aarch64.tar.gz
 ALPINE_SHA256=36091efacd083c1cf5a8c837272530bff4fc72db1fbfdef559f52de0d890bca4
 ALPINE_URL=http://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64
-ARCH_URL=http://os.archlinuxarm.org/os
+# Arch Linux ARM's mirror: /os holds the archive and signature, /aarch64 the packages.
+ARCH_MIRROR=${ARCH_MIRROR:-http://mirror.archlinuxarm.org}
+ARCH_MIRROR=${ARCH_MIRROR%/}
+ARCH_URL=$ARCH_MIRROR/os
 ARCH_TAR=ArchLinuxARM-aarch64-latest.tar.gz
 ARCH_KEY=68B3537F39A313B3E574D06777193F152BDBE6A6
 ROOT_TYPE=b921b045-1df0-41c3-af44-4c6f280d3fae
@@ -121,6 +124,10 @@ C
 	conf=/card/etc/pacman.conf
 	sed -i 's/^#\?IgnorePkg *=.*/IgnorePkg = linux-aarch64 linux-firmware* mkinitcpio*/' "$conf"
 	grep -qxF 'IgnorePkg = linux-aarch64 linux-firmware* mkinitcpio*' "$conf" || die "$conf has no IgnorePkg line"
+	# The packages come from the same mirror as the archive.
+	mirrorlist=/card/etc/pacman.d/mirrorlist
+	sed -i "s|http://mirror.archlinuxarm.org|$ARCH_MIRROR|" "$mirrorlist"
+	grep -qF "$ARCH_MIRROR" "$mirrorlist" || die "$mirrorlist does not name the mirror $ARCH_MIRROR"
 	# Ours come first, so that a patched package is kept over the plain one.
 	awk -v repo="$REPO" '$0 == "[core]" {
 		print "# The Gemini PDA project: packages for this device, and Arch ones with a patch."
@@ -309,7 +316,7 @@ cp "$here/gemini-install" "$here/finish-root" "$here/gemian-firmware" "$here/arc
 	"$here/gemini.gpg" "$here/gemini-trusted" "$here/gemini-mldsa.pub" "$here/verify-list" "$work/root/installer/"
 cp -L /etc/resolv.conf "$work/root/etc/resolv.conf"
 nvdata=$(partition mmcblk0 nvdata)
-export GEMINI_REPO="$REPO"
+export GEMINI_REPO="$REPO" ARCH_MIRROR
 # shellcheck disable=SC2016 # expanded by the inner shell
 unshare --mount --propagation private sh -euc '
 	root=$1
@@ -326,7 +333,8 @@ unshare --mount --propagation private sh -euc '
 		mount -t ext4 -o ro,noload "$2" "$root/nvdata" || true
 	fi
 	exec chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM="$TERM" \
-		GEMINI_REPO="$GEMINI_REPO" /bin/sh /installer/gemini-install --inside "/dev/$3" "$4" "$5"
+		GEMINI_REPO="$GEMINI_REPO" ARCH_MIRROR="$ARCH_MIRROR" \
+		/bin/sh /installer/gemini-install --inside "/dev/$3" "$4" "$5"
 ' sh "$work/root" "$nvdata" "$card" "$target" "$gemian"
 
 case $target in
