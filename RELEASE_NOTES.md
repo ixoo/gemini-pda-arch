@@ -1,12 +1,15 @@
 Arch Linux ARM on a microSD card for the Gemini PDA, with a mainline Linux 7.3.8 kernel and a Wayland desktop. Your Gemian stays as it is.
 
-**Already installed?** Run `sudo pacman -Syu`. The kernel is the same as in v2.4.0.
+**Already installed?** Run `sudo pacman -Syu`, then restart. The boot image is new.
 
 ## New
 
-- **Apps start faster after a restart.** The first launch after a start read its files from the card in small pieces, which is slow: qutebrowser took 12 to 13 s. Now, at shutdown, the Gemini notes which parts of the system's files are in memory, the ones of the apps you used, and after the next login it reads them back in the background, in big pieces, in about 10 s. qutebrowser opened 20 s after login then started in 5.6 s. What it reads is ordinary file cache, which the kernel gives back as soon as apps need the memory; it is at most 700 MB. It learns from your use: nothing to set up, and a new card starts it on its third start, once the first start has installed the packages. After an update with `pacman`, that start's shutdown notes nothing, since the update filled the cache with files nobody used.
+- **The second kind of screen, to test.** Some Geminis have a Solomon SSD2092 screen in place of the Novatek NT36672, and showed stripes once the desktop's display started. At start, the loader records which screen it found; the kernel now reads that and drives the one that is there, so the same system is for both. No real SSD2092 screen has run it yet. Its touchscreen does not work: that needs a driver of its own. If you have one, [issue 5](https://github.com/ixoo/gemini-pda-arch/issues/5) says how to test it.
+- **For the NT36672 nothing changes.** It gets the same settings as before.
 
-Everything else is as in [v2.4.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.0), with each Gemini's own Bluetooth address and faster GPS fixes, [v2.3.2](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.2), [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1), with faster Wi-Fi and the settings that follow the charger, and [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), with the new `gemini` command.
+The settings of the SSD2092 are those of Planet Computers' own kernel, checked against what the [bsg100](https://github.com/bsg100/gemini-linux) project read on a running one. [hzykiss](https://github.com/hzykiss/PlanetGeminiPDALinux) found that the lanes to the screen have to be set up again after a command that times out. Thank you both, and Barry Price for the report.
+
+Everything else is as in [v2.4.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.1), with faster app starts after a restart, and [v2.4.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.0), with each Gemini's own Bluetooth address and faster GPS fixes.
 
 > **This is unfinished software. You use it at your own risk.** It can lose your data, stop working or damage your device, and it comes with no warranty and no promise of support. Back up your Gemini first. Don't rely on it for calls, alarms or anything important.
 
@@ -24,14 +27,14 @@ The installer and the package list, which holds the checksum of every package, h
 
 ## What was tested
 
-New in this release, on the author's Gemini, with a trial build of it:
+New in this release:
 
-- **Faster starts:** with the trial build, after the file cache was emptied, qutebrowser started in 13.2 s; after the cache was filled back, in 5.5 s, against 4.7 s with everything in memory. With a first version, which read the same kind of list made by opening qutebrowser, foot and mpv, a login with an empty cache, with qutebrowser opened 20 s later, took 12.3 s without it and 5.6 s with it; opened 10 s after login, while the files were still being read, 10.3 s. The notes at shutdown took 4 to 11 s. After `pacman -U`, the shutdown noted nothing, as it should. A real restart was not tried: the Gemini was restarted from its desktop session instead, with the cache emptied by hand.
-- **A new card, in the emulated Gemini:** it did not get through the first start's pages: the test's typed commands landed in the page that asks for the city. This release does not change those pages; the same test on v2.4.0's packages was still running when this was written.
+- **In the emulated Gemini,** with the kernel's display modules and each of the two screen names, and with none: the SSD2092 name gives that screen's timings, and the others give the NT36672's, equal to those of v2.4.1. The display also went off and on again with each. The emulator checks the settings, not a picture on a real screen.
+- **On a real SSD2092:** not yet.
 
-[v2.4.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.0) says how its Bluetooth address and GPS changes were tested.
+[v2.4.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.1) and [v2.4.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.0) say how their changes were tested.
 
-Apart from copying the Bluetooth record, the installer has not changed since [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), whose notes say how it was tested. It was not run again on a Gemini with these packages. [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1) says how its changes were tested.
+Apart from copying the Bluetooth record and saying which screen it found, the installer has not changed since [v2.3.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.0), whose notes say how it was tested. It was not run again on a Gemini with these packages. [v2.3.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.3.1) says how its changes were tested.
 
 `boot3` is untried on a real Gemini.
 

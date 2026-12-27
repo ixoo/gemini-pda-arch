@@ -38,16 +38,19 @@ installer shows what each one holds now. Choose the one whose system you don't n
 `restore` puts it back. The installer never replaces the only copy of the Gemian that you run it from.
 
 **Screen panel.** Geminis have been seen with two different screen modules, and at start the loader records
-which one it found. Only the Novatek NT36672 works with this release: on an SSD2092 unit the screen shows
-stripes once the native display loads, though the loader's text console before that, and the package-install
-page, work. In Gemian, check which this Gemini has:
+which one it found. The kernel reads that and drives the one that is there. In Gemian, check which this
+Gemini has:
 
     tr -d '\0' < /proc/device-tree/chosen/atag,videolfb | strings
 
-`aeon_nt36672_fhd_dsi_vdo_x600_xinli` is supported. `aeon_ssd2092_fhd_dsi_solomon` is not: please don't
-install unless you mean to work on that support. [Display and panel](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/hardware/display-panel.md)
-has the details.
+- `aeon_nt36672_fhd_dsi_vdo_x600_xinli`, a Novatek NT36672, works: it is the one that the system is made on.
+- `aeon_ssd2092_fhd_dsi_solomon`, a Solomon SSD2092, is **new in v2.5.0 and not tested on a real one yet**.
+  If the screen shows stripes, switch the Gemini off and please
+  [say so](https://github.com/ixoo/gemini-pda-arch/issues/5). Its touchscreen does not work yet: use the
+  keyboard or a mouse.
 
+[Display and panel](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/hardware/display-panel.md)
+has the details.
 
 1. Read the [safety rules](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/SAFETY.md) and
    back up your Gemini.

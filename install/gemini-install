@@ -238,14 +238,15 @@ Your Gemian itself stays as it is.
 You need about 1.5 GB of download, the charger connected, and half an hour.
 
 TEXT
-# What panel the loader reports: the desktop works with the NT36672 and, in this release, not with the
-# SSD2092 (see the README). This is the loader's hint from tag_videolfb, not a silicon read.
+# What panel the loader reports: the desktop works with the NT36672, and the SSD2092 has a driver that no
+# real one has run yet (see the README). This is the loader's hint from tag_videolfb, not a silicon read.
 lcm=$(grep -ao 'aeon_[a-z0-9_]*' /proc/device-tree/chosen/atag,videolfb 2>/dev/null | head -n 1)
 case $lcm in
 *ssd2092*)
 	printf 'This Gemini reports the SSD2092 screen panel (%s).\n' "$lcm"
-	printf 'This release does not drive it: once the graphical system starts, the screen shows stripes.\n'
-	printf 'Continue only if you mean to work on that support. Type SSD2092 to go on: '
+	printf 'Its driver is new and not tested on a real one: once the graphical system starts, the screen may\n'
+	printf 'show stripes. Then switch the Gemini off. Its touchscreen does not work yet.\n'
+	printf 'Continue only if you want to test it. Type SSD2092 to go on: '
 	read -r answer
 	[ "$answer" = SSD2092 ] || die 'stopped; nothing was changed'
 	;;
