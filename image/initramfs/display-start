@@ -11,10 +11,12 @@ dir=/lib/modules/$(uname -r)
 # as before. See experiments/2026-07-12-mt6797-m4u-smi-recovery.
 m4u_after=clk-mt6797-mm
 for module in phy-mtk-mipi-dsi-drv clk-mt6797-mm mtk-mmsys mtk-mutex drm_panel_orientation_quirks \
-    drm panel-novatek-nt36672e drm_kms_helper drm_dma_helper cec drm_display_helper drm_client_lib \
+    drm drm_kms_helper drm_panel panel-novatek-nt36672e drm_client_lib drm_dma_helper cec drm_display_helper \
     mediatek-drm; do
     # Already loaded (on the card, modprobe@drm can load drm and its quirks first) is fine.
     [ -d "/sys/module/$(echo "$module" | tr - _)" ] && continue
+    # A module of its own since Linux 7.4; before, it is in drm.
+    [ "$module" = drm_panel ] && [ ! -e "$dir/$module.ko" ] && continue
     if ! insmod "$dir/$module.ko" 2>/dev/null; then
         echo "$module-failed"
         exit 1

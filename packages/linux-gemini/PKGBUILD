@@ -4,8 +4,8 @@
 # the image for the boot partition. So a new one takes a new gemini-boot as well.
 pkgbase=linux-gemini
 pkgname=(linux-gemini linux-gemini-headers)
-pkgver=7.3.8
-pkgrel=6
+pkgver=7.4
+pkgrel=1
 pkgdesc='Linux for the Gemini PDA'
 arch=('aarch64')
 url='https://github.com/ixoo/gemini-pda-linux'
@@ -13,11 +13,11 @@ license=('GPL-2.0-only')
 # The configuration in the kernel names pahole's version, so it is always there.
 makedepends=('bc' 'cpio' 'gettext' 'git' 'jq' 'libelf' 'openssl' 'pahole' 'perl' 'python' 'tar' 'xz')
 options=('!debug' '!strip')
-_commit=9c8e7e2a00833c56da9a1c55ce0e35a91965c6c3
+_commit=cb7d826c4202c3ea696ba8338a4bf4cd3269f8a6
 _profile=mt6797-a53-release
 source=("https://cdn.kernel.org/pub/linux/kernel/v${pkgver%%.*}.x/linux-$pkgver.tar.xz"
         "git+https://github.com/ixoo/gemini-pda-linux.git#commit=$_commit")
-sha256sums=('92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec'
+sha256sums=('59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6'
             SKIP)
 
 # A value of the profile, so the patches and the configuration are listed in one place only.

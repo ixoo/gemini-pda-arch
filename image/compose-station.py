@@ -70,9 +70,10 @@ def main(package, parent, tools, output, public=False):
                  'memory/mtk-smi.ko', 'iommu/mtk_iommu.ko',
                  'soc/mediatek/mtk-mmsys.ko', 'soc/mediatek/mtk-mutex.ko',
                  'gpu/drm/drm_panel_orientation_quirks.ko', 'gpu/drm/drm.ko',
-                 'gpu/drm/panel/panel-novatek-nt36672e.ko', 'gpu/drm/drm_kms_helper.ko',
+                 'gpu/drm/drm_kms_helper.ko', 'gpu/drm/drm_panel.ko',
+                 'gpu/drm/panel/panel-novatek-nt36672e.ko', 'gpu/drm/clients/drm_client_lib.ko',
                  'gpu/drm/drm_dma_helper.ko', 'media/cec/core/cec.ko',
-                 'gpu/drm/display/drm_display_helper.ko', 'gpu/drm/clients/drm_client_lib.ko',
+                 'gpu/drm/display/drm_display_helper.ko',
                  'gpu/drm/mediatek/mediatek-drm.ko']:
         found = sorted(package.glob('modules/lib/modules/*/kernel/drivers/' + path))
         assert len(found) == 1, ('one module expected in the package', path, found)
