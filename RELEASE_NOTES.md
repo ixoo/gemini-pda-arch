@@ -30,6 +30,7 @@ The installer and the package list, which holds the checksum of every package, h
 New in this release:
 
 - **In the emulated Gemini,** with the kernel's display modules and each of the two screen names, and with none: the SSD2092 name gives that screen's timings, and the others give the NT36672's, equal to those of v2.4.1. The display also went off and on again with each. The emulator checks the settings, not a picture on a real screen.
+- **On the author's Gemini, an NT36672,** with the trial build of this release: it names its screen in the kernel log, no new display message came up against v2.4.1, the picture is right, the screen goes off and on with the lid, and touch works.
 - **On a real SSD2092:** not yet.
 
 [v2.4.1](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.1) and [v2.4.0](https://github.com/ixoo/gemini-pda-arch/releases/tag/v2.4.0) say how their changes were tested.
