@@ -102,7 +102,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ixoo/gemini-pda-qemu
-          ref: 608fec2d2bd54cb624fa1556a79b96bc7ea71534
+          ref: f662ab9b5e6a96f1ebf638f55326c4679c076080
           path: qemu
           persist-credentials: false
       - run: |
