@@ -9,21 +9,31 @@ open, and to a Unix socket GeoClue's NMEA source connects to. Written from this 
 it contains no vendor code.
 
 usage: gnss-mt6797d [--device DEV] [--link PATH] [--socket PATH] [--record FILE] [--orbits FILE]
-                    [--assist on|off|URL]
+                    [--assist on|off|URL] [--place FILE]
        gnss-mt6797d --replay FILE      decode a recorded session, NMEA to stdout
+       gnss-mt6797d --fetch-ahead [--orbits FILE] [--assist on|URL]
+                                       download the orbits for a later start, the GPS staying off
 
 The GPS orbits it decodes are kept in the orbits file and used again by a start within two
 hours of them, so a restart needs only four satellites in view, not their orbits too. Orbits
 are the satellites' own broadcast and say nothing about this device. --orbits "" keeps none.
 With --assist on, or a URL, it also downloads them at start from a RINEX 3 navigation file, whose URL may
-name {year} and {doy}, UTC day of year (ASSIST_BKG below), unless kept ones are under 30 minutes
-old. The server then sees this device's address and when its GPS starts, nothing more.
+name {year} and {doy}, UTC day of year (ASSIST_BKG below), unless the kept ones are good for
+another 30 minutes. The server then sees this device's address and when its GPS starts, nothing more.
+
+--fetch-ahead, which gnss-orbits.timer runs, downloads them only while the panel is on and Wi-Fi
+is connected, never over 4G, and only when the kept ones soon end.
+
+The place file keeps where the last fix was, in whole degrees only (about 100 km), readable by
+root alone. With it, and with orbits up to three days old, the DSP is told to look for the
+satellites above the horizon first. --place "" keeps none.
 
 Opening the device starts the receiver, which is a radio action. The record file
 and the NMEA hold position: keep them private.
 """
 
 import argparse
+import glob
 import grp
 import json
 import threading
@@ -111,14 +121,20 @@ FIRST_MILLIS = 1011
 GPS_EPOCH = 315964800                     # 1980-01-06 in Unix time
 LEAP = 18                                 # GPS - UTC, seconds
 ORBIT_AGE = 7200                          # an ephemeris is fitted for 2 h either side of its toe
+ENOUGH = 20                               # orbits, of about 31: some satellites' come late
+SKY_AGE = 3 * 86400                       # for the direction only; satellite() needs under half a week
+SKY_PATIENCE = 120                        # seconds without a fix until the place is taken as wrong
 # BKG's merged broadcast ephemerides from the IGS real-time streams, renewed every 15 minutes.
 ASSIST_BKG = "https://igs.bkg.bund.de/root_ftp/IGS/BRDC/{year}/{doy}/BRDC00WRD_S_{year}{doy}0000_01D_MN.rnx.gz"
 
 
-def search_list():
-    """List type 1: every satellite once, in number order, as (number, constellation) pairs.
-    Stock orders this by expected visibility, which depends on place and time."""
-    pairs = [(n, 1) for n in range(1, 33)] + [(n, 16) for n in range(1, 15)] + \
+def search_list(up=(), down=()):
+    """List type 1: every satellite once, as (number, constellation) pairs, the GPS satellites
+    UP first and DOWN last, else in number order. The DSP searches in this order and gives
+    the first four or so the most time. All 60 have to be there: with only some of them it
+    nearly stopped reporting."""
+    pairs = [(n, 1) for n in up] + [(n, 1) for n in range(1, 33) if n not in up and n not in down] + \
+            [(n, 1) for n in down] + [(n, 16) for n in range(1, 15)] + \
             [(n, 32) for n in range(1, 15)]
     return bytes((1, len(pairs))) + b"".join(bytes(p) for p in pairs)
 
@@ -126,7 +142,7 @@ def search_list():
 LISTS = (b"\x00\x00", search_list())
 
 
-def second_frames(millis, first, now):
+def second_frames(millis, first, now, search=LISTS[1]):
     """The frames the host sends each second; now is Unix time."""
     week_seconds = (now - GPS_EPOCH + LEAP) % 604800
     units = int(week_seconds / 1.5)
@@ -135,7 +151,7 @@ def second_frames(millis, first, now):
     status[11:15] = bytes(((units >> 16) & 0xFF, (units >> 24) & 0xFF, units & 0xFF, (units >> 8) & 0xFF))
     out = frame(0xFE00, bytes((0, 0, millis & 0xFF, (millis >> 8) & 0xFF)))
     out += frame(0xFE01, bytes(status))
-    for item in LISTS:
+    for item in (LISTS[0], search):
         out += frame(0xFE03, item)
     if first:
         out += frame(0xFE04, b"\xff" * 28)
@@ -277,6 +293,13 @@ def look(rx, sat):
     return math.degrees(math.atan2(u, math.hypot(e, n))), math.degrees(math.atan2(e, n)) % 360
 
 
+def ecef(lat, lon):
+    """The point on the ellipsoid at lat and lon, in degrees."""
+    lat, lon = math.radians(lat), math.radians(lon)
+    n = A_WGS / math.sqrt(1 - E2_WGS * math.sin(lat) ** 2)
+    return n * math.cos(lat) * math.cos(lon), n * math.cos(lat) * math.sin(lon), n * (1 - E2_WGS) * math.sin(lat)
+
+
 def solve4(h, y):
     """Least squares by the normal equations; returns (dx, inverse of H^T H)."""
     n = 4
@@ -335,24 +358,24 @@ def gps_seconds(unix):
     return unix - GPS_EPOCH + LEAP
 
 
-def fresh(e, now):
+def fresh(e, now, age=ORBIT_AGE):
     """Whether ephemeris e can be used at Unix time now."""
-    return abs(gps_seconds(now) - (e["week"] * 604800 + e["toe"])) < ORBIT_AGE
+    return abs(gps_seconds(now) - (e["week"] * 604800 + e["toe"])) < age
 
 
-def load_orbits(path, now):
+def load_orbits(path, now, age=ORBIT_AGE):
     """The fresh ephemerides kept in path, by satellite; none when it is missing or unreadable."""
     try:
         with open(path) as f:
             kept = json.load(f)
-        return {int(sv): e for sv, e in kept.items() if fresh(e, now)}
+        return {int(sv): e for sv, e in kept.items() if fresh(e, now, age)}
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return {}
 
 
 def rinex_orbits(text, now):
-    """Healthy GPS ephemerides from RINEX 3 navigation text, the one nearest now for each
-    satellite, in the decoder's form; only those fresh at now."""
+    """Healthy GPS ephemerides from RINEX 3 navigation text, in the decoder's form: of those
+    fresh at now, the newest for each satellite, which can be used the longest."""
     def num(field):
         return float(field.replace("D", "E")) if field.strip() else 0.0
     lines = text.splitlines()
@@ -385,17 +408,38 @@ def rinex_orbits(text, now):
                  omd=omd, idot=idot)
         if health or not fresh(e, now) or not 1 <= sv <= 32:
             continue
-        age = abs(gps_seconds(now) - (e["week"] * 604800 + e["toe"]))
-        if sv not in found or age < found[sv][0]:
-            found[sv] = (age, e)
+        since = e["week"] * 604800 + e["toe"]
+        if sv not in found or since > found[sv][0]:
+            found[sv] = (since, e)
     return {sv: e for sv, (_, e) in found.items()}
 
 
-def download_orbits(template, now):
+def only_over(interface):
+    """A replacement for socket.create_connection() that uses no other interface."""
+    def connect(address, timeout=None, source_address=None, **_):
+        problem = OSError("no address")
+        for family, kind, proto, _, target in socket.getaddrinfo(*address, 0, socket.SOCK_STREAM):
+            s = socket.socket(family, kind, proto)
+            try:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, interface.encode() + b"\0")
+                s.settimeout(timeout)
+                s.connect(target)
+                return s
+            except OSError as error:
+                s.close()
+                problem = error
+        raise problem
+    return connect
+
+
+def download_orbits(template, now, interface=None):
     """Fresh GPS ephemerides from the RINEX file the URL template names for now's UTC day,
-    and for the day before when that is not enough, as just after midnight."""
+    and for the day before when that is not enough, as just after midnight. With INTERFACE,
+    over that one only; this is then for the whole process."""
     import gzip
     import urllib.request
+    if interface:
+        socket.create_connection = only_over(interface)
     orbits = {}
     for day in (now, now - 86400):
         t = time.gmtime(day)
@@ -414,6 +458,114 @@ def save_orbits(path, ephemerides):
     with open(tmp, "w") as f:
         json.dump({str(sv): e for sv, e in ephemerides.items()}, f)
     os.replace(tmp, path)
+
+
+def lasting(ephemerides, until):
+    """Whether there are orbits for enough satellites at Unix time until."""
+    return sum(fresh(e, until) for e in ephemerides.values()) >= ENOUGH
+
+
+def screen_on(drm="/sys/class/drm"):
+    """Whether the Gemini's own panel is on, not merely dimmed or showing black."""
+    for path in glob.glob(drm + "/card*-DSI-*/dpms"):
+        with open(path) as f:
+            if f.read().strip() == "On":
+                return True
+    return False
+
+
+def wifi(routes="/proc/net/route", net="/sys/class/net"):
+    """The Wi-Fi interface with a default route, or None."""
+    with open(routes) as f:
+        for line in f.readlines()[1:]:
+            name, to, _, flags, _, _, _, mask = line.split()[:8]
+            if to == mask == "00000000" and int(flags, 16) & 1 and os.path.exists("%s/%s/phy80211" % (net, name)):
+                return name
+    return None
+
+
+def fetch_ahead(path, url, now, screen, interface, get=download_orbits):
+    """Download the orbits for a later start when that is due. Returns what to tell, or None."""
+    if not screen or not interface:
+        return None
+    kept = load_orbits(path, now)
+    if lasting(kept, now + 5400):
+        return None
+    if len(kept) >= 8 and now - os.path.getmtime(path) < 3600:
+        return None                         # the server had no newer ones
+    try:
+        got = get(url, now, interface)
+        if not got:
+            raise ValueError("no orbits in the file")
+        save_orbits(path, {**load_orbits(path, now, SKY_AGE), **got})
+    except Exception as error:              # any failure only means no download
+        return "no orbits downloaded: %s" % (str(error) or type(error).__name__)
+    return "%d orbits downloaded over Wi-Fi for the next start" % len(got)
+
+
+def roughly(lat, lon):
+    return round(lat), round(lon)
+
+
+def load_place(path):
+    """The rough place kept in path, or None."""
+    try:
+        with open(path) as f:
+            lat, lon = json.load(f)
+        if type(lat) is int and type(lon) is int and abs(lat) <= 90 and abs(lon) <= 180:
+            return lat, lon
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def save_place(path, place):
+    tmp = path + ".new"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(place, f)
+    os.replace(tmp, path)
+
+
+def sky(ephemerides, place, now):
+    """The GPS satellites above the horizon at place, highest first, and those below it."""
+    rx, t = ecef(*place), gps_seconds(now)
+    height = {sv: look(rx, satellite(e, t % 604800)[0])[0] for sv, e in ephemerides.items() if fresh(e, now, SKY_AGE)}
+    order = sorted(height, key=height.get, reverse=True)
+    return [sv for sv in order if height[sv] >= 5], [sv for sv in order if height[sv] < -5]
+
+
+class Search:
+    """The search list to send. It is put in order once, when the place and orbits are known:
+    the DSP follows a change, but was silent for 8 s in a test that changed it often."""
+
+    def __init__(self, place):
+        self.place = place
+        self.fixed = False
+        self.waiting = True         # for a place and orbits to order by
+        self.up = []
+        self.list = search_list()
+
+    def update(self, ephemerides, now, elapsed):
+        """The list at Unix time now, elapsed seconds after the start."""
+        if self.waiting and self.place:
+            self.up, down = sky(ephemerides, self.place, now)
+            if self.up:
+                self.waiting = False
+                self.list = search_list(self.up, down)
+                print("searching %d satellites above the horizon first" % len(self.up), flush=True)
+        if self.up and not self.fixed and elapsed > SKY_PATIENCE:
+            self.up = []            # this device may be far from the last place
+            self.list = search_list()
+            print("no fix yet: searching in number order", flush=True)
+        return self.list
+
+    def found(self, lat, lon):
+        """The first fix. Returns the rough place."""
+        place = roughly(lat, lon)
+        self.fixed = True
+        if place != self.place or not self.up:
+            self.place, self.waiting = place, True
+        return place
 
 
 class Navigator:
@@ -675,7 +827,7 @@ def assist(template, result):
     threading.Thread(target=work, daemon=True).start()
 
 
-def run(device, link, socket_path, record_path, orbits_path, assist_url=None):
+def run(device, link, socket_path, record_path, orbits_path, assist_url=None, place_path=None):
     stopping = []
     signal.signal(signal.SIGTERM, lambda *_: stopping.append(1))
     signal.signal(signal.SIGINT, lambda *_: stopping.append(1))
@@ -690,9 +842,13 @@ def run(device, link, socket_path, record_path, orbits_path, assist_url=None):
     print("device open, DSP booted; NMEA at %s" % link, flush=True)
     kept = load_orbits(orbits_path, time.time()) if orbits_path else {}
     print("%d orbits kept from the last run" % len(kept), flush=True)
+    # Also those too old for a fix, to know where to look.
+    rough = load_orbits(orbits_path, time.time(), SKY_AGE) if orbits_path else {}
+    search = Search(load_place(place_path) if place_path else None)
     downloaded = []
     try:
-        recent = time.time() - os.path.getmtime(orbits_path) < 1800 and len(kept) >= 8
+        recent = lasting(kept, time.time() + 1800) or \
+            time.time() - os.path.getmtime(orbits_path) < 1800 and len(kept) >= 8
     except (OSError, TypeError):
         recent = False
     if assist_url and not recent:
@@ -713,7 +869,8 @@ def run(device, link, socket_path, record_path, orbits_path, assist_url=None):
         while not stopping:
             now = time.monotonic()
             if now >= next_tick:
-                data = second_frames(millis, first, time.time())
+                wanted = search.update({**rough, **navigator.ephemerides}, time.time(), now - start)
+                data = second_frames(millis, first, time.time(), wanted)
                 record("W", data)
                 write_all(fd, data)
                 first = False
@@ -744,13 +901,19 @@ def run(device, link, socket_path, record_path, orbits_path, assist_url=None):
                     if navigator.new_orbits and orbits_path:
                         navigator.new_orbits = False
                         try:
-                            save_orbits(orbits_path, navigator.ephemerides)
+                            save_orbits(orbits_path, {**rough, **navigator.ephemerides})
                         except OSError as error:
                             print("orbits not kept: %s" % error, flush=True)
                             orbits_path = None
                     if report:
                         if report["fix"] and not fixes:
                             print("first fix after %.0f s" % (time.monotonic() - start), flush=True)
+                            place = search.found(report["fix"]["lat"], report["fix"]["lon"])
+                            if place_path:
+                                try:
+                                    save_place(place_path, place)
+                                except OSError as error:
+                                    print("place not kept: %s" % error, flush=True)
                         fixes += report["fix"] is not None
                         text = nmea(report, navigator, time.time()).encode()
                         try:
@@ -783,13 +946,20 @@ def main():
     parser.add_argument("--socket", default="/run/gnss-mt6797/nmea.sock")
     parser.add_argument("--record")
     parser.add_argument("--orbits", default="/var/lib/gnss-mt6797/orbits.json")
+    parser.add_argument("--place", default="/var/lib/gnss-mt6797/place.json")
     parser.add_argument("--assist", default="", help="on (BKG), a RINEX navigation URL, or off")
     parser.add_argument("--replay")
+    parser.add_argument("--fetch-ahead", action="store_true", help="only download the orbits, when that is due")
     args = parser.parse_args()
     if args.replay:
         return replay(args.replay)
     url = ASSIST_BKG if args.assist == "on" else None if args.assist in ("", "off") else args.assist
-    return run(args.device, args.link, args.socket, args.record, args.orbits, url)
+    if args.fetch_ahead:
+        told = fetch_ahead(args.orbits, url, time.time(), screen_on(), wifi()) if url else None
+        if told:
+            print("<5>" + told)             # the unit keeps lower levels out of the journal
+        return 0
+    return run(args.device, args.link, args.socket, args.record, args.orbits, url, args.place)
 
 
 if __name__ == "__main__":
