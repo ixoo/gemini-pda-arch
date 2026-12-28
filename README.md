@@ -215,7 +215,17 @@ Linux ARM's, and opens an issue when one is behind or needs a library that Arch 
 
 ## Build it yourself
 
-All of it needs an arm64 Linux host.
+On an arm64 Linux host, `sudo card/build-packages.sh CACHE OUTPUT` builds every package, in an Arch Linux ARM
+root of its own. On an x86_64 host with rootless Docker and buildx, `card/build-packages-container.sh CACHE
+OUTPUT [PACKAGE...]` builds the same target packages in a privileged builder container: it builds the
+host-tools image with buildx, extracts static `qemu-aarch64` from `multiarch/qemu-user-static`, and
+registers it in the container's own binfmt_misc so the target chroot runs under QEMU user emulation. Pass
+`LOCAL_LINUX_REPO=/path/to/gemini-pda-linux` (default: the sibling checkout) to build `linux-gemini` from
+a local commit that is not on GitHub yet. Emulation is slow for the kernel compile, so prefer the managed
+x86_64 cross build (`gemini-pda-linux/scripts/kernel build`) and pass its artifact directory as
+`PREBUILT_LINUX=~/artifacts/gemini-pda/linux-7.4-gemini-HASH`: `linux-gemini` is then packaged from
+those native aarch64 outputs without compiling the kernel under QEMU (the prebuilt mode produces
+`linux-gemini` only; `linux-gemini-headers` comes from a normal build).
 
 1. `sudo card/build-packages.sh CACHE OUTPUT` builds every package, in an Arch Linux ARM root of its own.
    `gemini-boot` gets its boot image from `linux-gemini`, through `image/release/build-image.sh`.
