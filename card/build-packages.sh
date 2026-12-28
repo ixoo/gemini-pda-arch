@@ -115,7 +115,8 @@ for name in "${list[@]}"; do
 	mkdir -p "$build/src" "$build/out"
 	cp -R "$dir"/. "$build/src/"
 	case $name in
-	gemini-base) cp "$here/image/initramfs/audio-start" "$here/image/initramfs/display-start" "$build/src/" ;;
+	gemini-base) cp "$here/image/initramfs/audio-start" "$here/image/initramfs/display-start" \
+		"$here/image/tools/md1-fs-register.py" "$build/src/" ;;
 	gemini-boot)
 		"$here/image/release/build-image.sh" "$out"/repo/linux-gemini-[0-9]*.pkg.tar.xz "$cache/image" "$out" >"$out/image.log" 2>&1 ||
 			{ tail -20 "$out/image.log" >&2; echo "build-packages: the boot image failed" >&2; exit 1; }

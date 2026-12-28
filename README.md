@@ -117,6 +117,49 @@ sudo make -C /usr/lib/modules/$(uname -r)/build M=$PWD modules_install
 It stays in `/usr/local/lib/modules` on the card, for this one kernel: after a kernel update, build it again.
 Nothing loads it by itself; use `modprobe`, or name it in a file in `/etc/modules-load.d`.
 
+### Gemini 4G (X25) modem
+
+The release image includes the MT6797 modem driver. On a Gemini 4G (X25), each start reads
+this unit's own stock `nvdata`, `protect1` and `protect2` partitions read-only, registers the
+calibration in RAM and starts the modem once; nothing needs to be copied from Gemian or uploaded. A Gemini
+without these files, as expected of the Wi-Fi model, runs the same image with the modem left off.
+
+**Mobile data** has an icon in the bar: the signal, or crossed out when it is off. Tap it to switch mobile data
+on or off, or to change its connection; `gemini modem setup` opens the same page in any terminal.
+
+Each time it goes on, the SIM is read again. A SIM that worked before gets its own settings back, and a SIM
+with only one possible connection is connected at once. For the others, choose your plan from the list, or enter
+the APN by hand. Nothing is ever tried with the settings of another SIM. After putting in another SIM, switch
+mobile data off and on; no restart is needed. Off switches the radio off as well, and stays off after a restart.
+
+From a terminal or a script:
+
+```
+sudo gemini modem connect
+printf '%s\n' PASSWORD | sudo gemini modem connect --apn APN --auth 3 --user USER --password-stdin
+sudo gemini modem disconnect
+```
+
+`sudo gemini modem status` shows the saved settings (without logins), the modem's state, and the `wwan0` address,
+route and DNS. The settings are in `/etc/gemini/modem.json` (root only).
+
+The network mode (the modem's `AT+ERAT`) is `3,4` unless you set another one, which then holds for every SIM and
+every connection:
+
+```
+sudo gemini modem connect --erat 3,4
+```
+
+It connects again with that value and, if that works, keeps it in `/etc/gemini/modem-options.json`. You can also
+write that file yourself, as `{"erat": "3,4"}`, and switch mobile data off and on. Delete it to go back to the
+default. If the file has a mistake, the default is used, and `gemini modem status` says so.
+
+Wi-Fi is preferred while both are on.
+The list of connections comes from LineageOS and Android (Apache-2.0) and is updated by hand with
+`card/update-carriers.py`; only Rakuten Mobile and IIJmio were tried on a Gemini. Voice, SMS, eSIM, CDMA and SIM
+PIN are not supported, and while the modem is on, the Gemini sleeps with s2idle, which costs more battery than deep
+sleep. All of this was tested on one Gemini 4G with Linux 7.3.8, not yet with 7.4, and not on a Wi-Fi-only Gemini.
+
 **The Gemini's own commands** are under one name, `gemini`. `gemini help` lists them, and `gemini help --json`
 gives the same list as data, for scripts and agents. They were renamed once; [MIGRATING.md](MIGRATING.md) has the
 old names.
