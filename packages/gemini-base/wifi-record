@@ -1,0 +1,45 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Some Geminis have no Wi-Fi address in their factory record: its six bytes are zero, and the
+# driver then stops, so there is no wlan0. For those, this puts a copy of the record with an
+# address in firmware/updates, where the kernel looks first; the record itself stays as it is.
+# The address is locally administered and made from the eMMC's identity, so it is this unit's
+# own and the same at every start. A record that has an address, or a bad check byte, is left
+# to the driver.
+# usage: wifi-record [FIRMWARE_DIR] [EMMC_CID_FILE]
+dir=${1:-/usr/lib/firmware}
+cid=${2:-/sys/class/block/mmcblk0/device/cid}
+record=$dir/mediatek/mt6797/WIFI.storage
+copy=$dir/updates/mediatek/mt6797/WIFI.storage
+# The record's check byte, over its first 512 bytes: add the even ones, exclusive-or the odd ones.
+check() {
+    od -An -v -tu1 -N512 "$1" | awk '
+        function xor(a, b, r, bit) {
+            for (bit = 1; bit < 256; bit *= 2) {
+                if (a % 2 != b % 2) r += bit
+                a = int(a / 2); b = int(b / 2)
+            }
+            return r + 0
+        }
+        { for (i = 1; i <= NF; i++) { sum = n % 2 ? xor(sum, $i) : (sum + $i) % 256; n++ } }
+        END { printf "%02x", sum }'
+}
+bytes() { od -An -v -tx1 -j"$2" -N"$3" "$1" | tr -d ' \n'; }
+put() { # FILE OFFSET HEX
+    # shellcheck disable=SC2059 # the format is the bytes
+    printf "$(echo "$3" | sed 's/../\\x&/g')" | dd of="$1" bs=1 seek="$2" conv=notrunc status=none
+}
+[ "$(wc -c <"$record" 2>/dev/null)" = 514 ] || exit 0
+if [ "$(bytes "$record" 4 6)" != 000000000000 ] || [ "$(bytes "$record" 512 2)" != "aa$(check "$record")" ]; then
+    rm -f "$copy"
+    exit 0
+fi
+id=$(cat "$cid" 2>/dev/null)
+[ -n "$id" ] || { echo "wifi-record: no eMMC identity" >&2; exit 1; }
+address=02$(printf 'gemini-wifi:%s' "$id" | sha256sum | cut -c1-10)
+mkdir -p "${copy%/*}"
+umask 077
+cp "$record" "$copy.partial" && put "$copy.partial" 4 "$address" &&
+    put "$copy.partial" 513 "$(check "$copy.partial")" && mv "$copy.partial" "$copy" ||
+    { rm -f "$copy.partial"; echo "wifi-record: not written" >&2; exit 1; }
+echo "wifi-record: the factory record has no address; this Gemini uses its own $address"

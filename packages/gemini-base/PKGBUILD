@@ -3,7 +3,7 @@
 # Built by card/build-packages.sh, which stages the boot image's audio-start and display-start
 # here, so each file has one copy in the repository.
 pkgname=gemini-base
-pkgver=101
+pkgver=102
 pkgrel=1
 pkgdesc='Gemini PDA boot-time setup: modules, audio, display, Wi-Fi country, first boot, Umbriel and Noctalia session'
 arch=('aarch64')
@@ -52,7 +52,7 @@ conflicts=('power-profiles-daemon' 'tuned-ppd')
 options=('!debug' '!strip')
 install=gemini-base.install
 source=(gemini-modules.service modules-load.conf gemini-audio.service audio-start
-        display-start display-boot gemini-display.service wifi-start gemini-wifi.service
+        display-start display-boot gemini-display.service wifi-start wifi-record gemini-wifi.service
         tmpfiles.conf 50-gemini-usb0.network 50-gemini-wlan.network iwd-main.conf
         logind.conf journald.conf vconsole.conf sudoers gemini-session@.service
         gemini-session-fallback@.service session-fallback modprobe-drm.conf
@@ -100,7 +100,7 @@ package() {
         gemini-firstboot.service; do
         install -Dm644 "$unit" "$pkgdir/usr/lib/systemd/system/$unit"
     done
-    install -Dm755 -t "$pkgdir/usr/lib/gemini" audio-start display-start display-boot wifi-start firstboot
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" audio-start display-start display-boot wifi-start wifi-record firstboot
     # The first start's questions as pages, and what their answers do.
     install -Dm755 -t "$pkgdir/usr/lib/gemini" setup setup-apply setup-progress
     install -Dm644 -t "$pkgdir/usr/share/gemini/setup" progress-page.gz

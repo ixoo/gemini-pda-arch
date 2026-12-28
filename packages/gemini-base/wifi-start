@@ -18,6 +18,8 @@ until iw reg get | grep -q "^country $WIRELESS_REGDOM:"; do
     sleep 1
     waited=$((waited + 1))
 done
+# Without an address in the record there is no Wi-Fi, so this comes before the driver reads it.
+/usr/lib/gemini/wifi-record || echo record-failed
 for module in mt6797-wlan-core mt6797-consys mac; do
     modprobe "$module" || { echo "$module-failed"; exit 1; }
 done
