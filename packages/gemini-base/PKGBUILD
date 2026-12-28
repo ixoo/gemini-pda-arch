@@ -42,17 +42,22 @@ depends=('kmod' 'openssl' 'alsa-utils' 'iwd' 'iw' 'wireless-regdb' 'sudo' 'umbri
          'libcamera-mt6797')
 # Profiling and power analysis. The public kernel has no perf events or tracepoints; a kernel
 # with configs/gemini-a53-station-perf.fragment does.
-optdepends=('perf: profiling' 'trace-cmd: tracing' 'powertop: what wakes the CPUs')
+optdepends=('perf: profiling' 'trace-cmd: tracing' 'powertop: what wakes the CPUs'
+            # Off the card by default; fcitx5 starts by itself where it is installed.
+            'fcitx5-mozc: typing Japanese' 'ttf-biz-ud-gothic: Japanese text')
 # The owner's sudo policy is theirs: an edited 10-gemini-wheel stays, and an upgrade puts the
 # package's copy beside it as .pacnew (owner's NOPASSWD was replaced by gemini-base 40 and 42).
 backup=('etc/iwd/main.conf' 'etc/vconsole.conf' 'etc/geoclue/conf.d/95-gemini.conf'
         'etc/sudoers.d/10-gemini-wheel' 'etc/sudoers.d/20-gemini-cpus-dark' 'etc/sudoers.d/21-gemini-modem'
         'etc/gemini/battery-guard.conf'
-        'etc/UPower/UPower.conf.d/50-gemini.conf' 'etc/mpv/mpv.conf')
+        'etc/UPower/UPower.conf.d/50-gemini.conf' 'etc/mpv/mpv.conf'
+        'etc/xdg/fcitx5/config' 'etc/xdg/fcitx5/profile' 'etc/xdg/fcitx5/conf/classicui.conf')
 conflicts=('power-profiles-daemon' 'tuned-ppd')
 options=('!debug' '!strip')
 install=gemini-base.install
-source=(gemini-modules.service modules-load.conf gemini-audio.service audio-start
+source=(input-method-plugin.toml input-method-indicator.luau ime-watch
+        fcitx5-config fcitx5-profile fcitx5-classicui.conf
+        gemini-jp.xkb gemini-modules.service modules-load.conf gemini-audio.service audio-start
         display-start display-boot gemini-display.service wifi-start gemini-wifi.service
         tmpfiles.conf 50-gemini-usb0.network 50-gemini-wlan.network iwd-main.conf
         logind.conf journald.conf vconsole.conf sudoers gemini-session@.service
@@ -78,7 +83,7 @@ source=(gemini-modules.service modules-load.conf gemini-audio.service audio-star
         "gemini.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
-sha256sums=(SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
@@ -98,6 +103,10 @@ build() {
     gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o setup-progress setup-progress.c
     gcc $CPPFLAGS $CFLAGS -Wall $LDFLAGS -o progress-page progress-page.c $(pkgconf --cflags --libs pangocairo)
     ./progress-page | gzip -9n >progress-page.gz
+    # Gemian's layouts, with this project's Japanese one as "jp": Gemian's starts in kana, and
+    # stays as "jp_kana".
+    sed 's/^xkb_symbols "jp" /xkb_symbols "jp_kana" /' gemini.xkb | cat - gemini-jp.xkb >gemini-layouts.xkb
+    [ "$(grep -c '^xkb_symbols "jp\(_kana\)\?" ' gemini-layouts.xkb)" = 2 ]
 }
 
 package() {
@@ -175,6 +184,12 @@ package() {
     # Its icon in the bar.
     install -Dm644 mobile-data-plugin.toml "$pkgdir/usr/share/noctalia/plugins/mobile-data/plugin.toml"
     install -Dm644 mobile-data-indicator.luau "$pkgdir/usr/share/noctalia/plugins/mobile-data/indicator.luau"
+    install -Dm644 input-method-plugin.toml "$pkgdir/usr/share/noctalia/plugins/input-method/plugin.toml"
+    install -Dm644 input-method-indicator.luau "$pkgdir/usr/share/noctalia/plugins/input-method/indicator.luau"
+    install -Dm755 ime-watch "$pkgdir/usr/lib/gemini/ime-watch"
+    install -Dm644 fcitx5-config "$pkgdir/etc/xdg/fcitx5/config"
+    install -Dm644 fcitx5-profile "$pkgdir/etc/xdg/fcitx5/profile"
+    install -Dm644 fcitx5-classicui.conf "$pkgdir/etc/xdg/fcitx5/conf/classicui.conf"
     install -Dm644 gemini-modem.service "$pkgdir/usr/lib/systemd/system/gemini-modem.service"
     ln -s ../gemini-modem.service \
         "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/gemini-modem.service"
@@ -277,13 +292,13 @@ package() {
     # two-group layouts (ru, gr, cz...) whole, which a layout(variant) selection does not.
     # Backspace erases backward; Shift+Backspace, as Gemian has it, and now Fn+Backspace
     # (the owner, 2026-11-08), where Gemian put XF86Tools, give Delete.
-    install -Dm644 gemini.xkb "$pkgdir/usr/share/xkeyboard-config-2/symbols/planet_vndr/gemini"
+    install -Dm644 gemini-layouts.xkb "$pkgdir/usr/share/xkeyboard-config-2/symbols/planet_vndr/gemini"
     install -Dm644 xkeyboard-config-COPYING "$pkgdir/usr/share/licenses/$pkgname/xkeyboard-config-COPYING"
     local dir="$pkgdir/usr/share/gemini/xkb" layout
     install -dm755 "$dir"
     awk '/^xkb_symbols "/ { v = $2; gsub(/"/, "", v) }
          /name\[Group1\]/ && v != "" { n = $0; sub(/^[^"]*"/, "", n); sub(/".*$/, "", n); print v "\t" n; v = "" }' \
-        gemini.xkb >"$dir/layouts.tsv"
+        gemini-layouts.xkb >"$dir/layouts.tsv"
     while IFS="$(printf '\t')" read -r layout _; do
         printf '%s\n' 'xkb_keymap {' \
             '	xkb_keycodes { include "evdev+aliases(qwerty)" };' \
@@ -301,7 +316,7 @@ package() {
     # on a map it rejects.
     local kmaps="$pkgdir/usr/share/kbd/keymaps/gemini" inc="$srcdir/xkbinc"
     install -dm755 "$kmaps" "$inc/symbols/planet_vndr"
-    cp gemini.xkb "$inc/symbols/planet_vndr/gemini"
+    cp gemini-layouts.xkb "$inc/symbols/planet_vndr/gemini"
     while IFS="$(printf '\t')" read -r layout _; do
         perl "ckbcomp-${_csver}" -I"$inc" -keycodes 'evdev+aliases(qwerty)' \
             -symbols "pc+planet_vndr/gemini($layout)+inet(evdev)+planet_vndr/gemini(escape)" \

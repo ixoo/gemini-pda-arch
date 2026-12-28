@@ -1,0 +1,33 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# The input method's state, for Noctalia's bar (the gemini/input-method plugin): "on", "off", or
+# "none" while fcitx5 does not run. One line at the start, and one for each change.
+# It sleeps until D-Bus has a signal: fcitx5 announces a new tray icon when the state changes,
+# and the bus announces fcitx5's own start and end. dbus-monitor's first lines, about itself,
+# give the state at the start. The second rule can't name the sender: dbus-broker then gives a
+# monitor nothing.
+last=
+tell() {
+    [ "$1" = "$last" ] || echo "$1" 2>/dev/null || exit
+    last=$1
+}
+
+# Noctalia ignores SIGPIPE, which its children inherit. With it, and the exit above, both parts
+# end at the changes after Noctalia has gone.
+env --default-signal=PIPE dbus-monitor --session \
+    "type='signal',interface='org.kde.StatusNotifierItem',member='NewIcon'" \
+    "type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.fcitx.Fcitx5'" |
+    {
+        while read -r kind _; do
+            [ "$kind" = signal ] || continue
+            # Without --auto-start=no, asking would start an fcitx5 the user has ended. It has
+            # its name about 2 s before it answers, and longer while the session starts.
+            case $(busctl --user --auto-start=no --timeout=25 call org.fcitx.Fcitx5 /controller \
+                org.fcitx.Fcitx.Controller1 State 2>/dev/null) in
+            'i 2') tell on ;;
+            'i 0' | 'i 1') tell off ;;
+            *) tell none ;;
+            esac
+        done
+        tell none
+    }
