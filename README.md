@@ -44,10 +44,8 @@ Gemini has:
     tr -d '\0' < /proc/device-tree/chosen/atag,videolfb | strings
 
 - `aeon_nt36672_fhd_dsi_vdo_x600_xinli`, a Novatek NT36672, works: it is the one that the system is made on.
-- `aeon_ssd2092_fhd_dsi_solomon`, a Solomon SSD2092, is **new in v2.5.0 and not tested on a real one yet**.
-  If the screen shows stripes, switch the Gemini off and please
-  [say so](https://github.com/ixoo/gemini-pda-arch/issues/5). Its touchscreen has a new driver too, just as
-  untested: if it does nothing, use the keyboard or a mouse.
+- `aeon_ssd2092_fhd_dsi_solomon`, a Solomon SSD2092, works since v2.5.0, with its touch, on the one Gemini that
+  has [tried it](https://github.com/ixoo/gemini-pda-arch/issues/5).
 
 [Display and panel](https://github.com/ixoo/gemini-pda-mainline/blob/main/docs/hardware/display-panel.md)
 has the details.
