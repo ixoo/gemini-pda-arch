@@ -37,6 +37,24 @@ env:
   DEVICE: ${{ inputs.device || (startsWith(github.ref_name, 'cosmo-') && 'cosmo' || 'gemini') }}
 
 jobs:
+  network:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          git worktree add -q /tmp/old 2cb94fc
+          for six in no yes; do
+            for which in OLD NEW; do
+              dir=$PWD/packages; [ $which = NEW ] || dir=/tmp/old/packages
+              sudo unshare -n -m "$PWD/card/test-network/network-test" "$dir/gemini-base/mt6797-modem.py" "$dir/gemini-common/50-gemini-wlan.network" $which $six
+              echo
+            done
+          done
+
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -104,7 +122,11 @@ jobs:
     needs: build
     if: ${{ inputs.emulate && inputs.device != 'cosmo' }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 180
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [boot2, boot2-4g]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,7 +134,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ixoo/gemini-pda-qemu
-          ref: 768baa93666361c99f65251f07495bf0a8af9136
+          ref: d93dd61cf2a8d2ec7f16407d3edc774a6ed63203
           path: qemu
           persist-credentials: false
       - run: |
@@ -127,12 +149,25 @@ jobs:
           name: out
           path: ${{ runner.temp }}
       - run: tar -xf "$RUNNER_TEMP/out.tar" -C "$RUNNER_TEMP"
+      - run: card/test-modem/patch-emulator qemu
+      - run: sed -i "s,gemini/boot2.img,gemini/${{ matrix.image }}.img," card/emulator-test.sh
       - name: Test
         run: sudo card/emulator-test.sh "$RUNNER_TEMP/out/repo" qemu "$RUNNER_TEMP/emulator"
+      - name: The same card, started again
+        if: ${{ matrix.image == 'boot2-4g' }}
+        run: cd "$RUNNER_TEMP/emulator" && sudo "$GITHUB_WORKSPACE/qemu/try-root.py" "$PWD/boot2.img" "$PWD/prepared.qcow2" "$PWD/again"
+      - if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/emulator"
+          for run in run again; do
+            [ -e $run ] || continue
+            echo "== $run"; sudo sed -n '/^modem/p' $run/serial.log
+            echo "== end of $run"; sudo tail -n 40 $run/serial.log | cut -c1-240
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: emulator
+          name: emulator-${{ matrix.image }}
           path: |
             ${{ runner.temp }}/emulator/run/*.log
             ${{ runner.temp }}/emulator/run/*.txt

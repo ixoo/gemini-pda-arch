@@ -1,0 +1,40 @@
+say() { sed 's/^/modem-test: /'; }
+wrong() { echo "modem wrong: $1"; }
+state() { cat /run/gemini/mobile-data.json 2>/dev/null || echo none; }
+up() { echo "$1 at $(cut -d. -f1 /proc/uptime) s" | say; }
+up begin
+sleep 20
+echo "image: $([ -e /dev/mt6797-md1-fs-provider ] && echo 4g || echo wifi), $(uname -r), IPv6 $([ -d /proc/sys/net/ipv6 ] && echo on || echo off)" | say
+state | say
+journalctl -b -o cat -u gemini-modem.service -u gemini-modem-calibration.service | say
+dmesg | grep -i 'md1\|ccci\|modem' | tail -n 30 | say
+[ ! -e /run/gemini/modem-cold-start-tried ] || wrong 'the modem was started at boot'
+[ ! -e /run/systemd/sleep.conf.d/60-gemini-modem.conf ] || wrong 'deep sleep was given up'
+cat /sys/power/mem_sleep | say
+if [ ! -e /dev/mt6797-md1-fs-provider ]; then
+    [ "$(state)" = none ] || wrong 'an icon on a Gemini without 4G'
+    timeout 150 gemini modem connect 2>&1 | say
+    [ "$(state)" = none ] || wrong 'an icon after connect without 4G'
+else
+    state | grep -q '"state": "off"' || wrong 'no crossed-out icon'
+    [ "$(systemctl is-active gemini-modem.service)" = inactive ] || wrong 'the service still runs'
+    # The emulated Gemini has no modem: the start is asked of the kernel, and fails there.
+    timeout 150 gemini modem connect 2>&1 | say
+    up connected
+    say </run/gemini/modem-status
+    state | say
+    [ -e /run/gemini/modem-cold-start-tried ] || wrong 'mobile data on did not start the modem'
+    dmesg | grep -i 'md1\|ccci\|modem' | tail -n 15 | say
+    # A stand-in for its port, to see the rest as far as an interface.
+    PYTHONPATH=/mnt python3 -B /mnt/fake-modem.py >/run/fake.log 2>&1 &
+    sleep 5
+    timeout 150 gemini modem connect 2>&1 | say
+    say </run/fake.log
+    timeout 60 gemini modem disconnect 2>&1 | say
+    state | grep -q '"state": "off"' || wrong 'not off after disconnect'
+    timeout 60 gemini modem status 2>&1 | head -n 6 | say
+    systemctl stop gemini-modem.service
+    kill $!
+    rm -f /dev/wwan0at0
+fi
+up end

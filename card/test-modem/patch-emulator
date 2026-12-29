@@ -1,0 +1,48 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# For this test only: the emulated eMMC gets nvdata, protect1 and protect2 with made-up modem
+# files, and the check looks at whether the modem was left alone, then switches mobile data on.
+# usage: patch-emulator QEMU_DIRECTORY
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+python3 - "$1/emmc.py" <<'P'
+import sys
+s = open(sys.argv[1]).read()
+def r(a, b):
+    global s
+    assert s.count(a) == 1, a
+    s = s.replace(a, b)
+r("import sys\n", "import sys\nimport tempfile\nimport pathlib\n")
+r("FIRST, LAST = 2048, SECTORS - 2048\n", '''FIRST, LAST = 2048, SECTORS - 300000
+MODEM = [(name, LAST + 1 + i * 65536, LAST + (i + 1) * 65536) for i, name in enumerate(("nvdata", "protect1", "protect2"))]
+''')
+r('"linux".encode("utf-16-le")).ljust(128 * 128, b"\\0")', '''"linux".encode("utf-16-le"))
+for name, first, last in MODEM:
+    entries += struct.pack("<16s16sQQQ72s", LINUX.bytes_le, uuid.uuid4().bytes_le, first, last, 0, name.encode("utf-16-le"))
+entries = entries.ljust(128 * 128, b"\\0")''')
+s += '''
+for name, first, last in MODEM:
+    with tempfile.TemporaryDirectory() as folder:
+        files = pathlib.Path(folder, "md", "NVRAM", "MADE_UP")
+        files.mkdir(parents=True)
+        (files / "FILE").write_text(name)
+        subprocess.run(["mke2fs", "-q", "-t", "ext4", "-L", name, "-d", folder, "-E", f"offset={first * 512}",
+                        sys.argv[1], f"{(last - first + 1) // 2}k"], check=True)
+'''
+open(sys.argv[1], "w").write(s)
+P
+cp "$here/fake-modem.py" "$here/../../packages/gemini-base/tests/fake_at.py" "$1/guest/"
+python3 - "$1/guest/check" "$here/check-modem" <<'P'
+import sys
+s, extra = open(sys.argv[1]).read(), open(sys.argv[2]).read()
+assert s.count('echo "check: dmesg"\n') == 1
+s = s.replace('echo "check: dmesg"\n', extra + 'echo "check: dmesg"\n')
+open(sys.argv[1], "w").write(s)
+P
+# The kernel's words about a modem that is not there are told by check-modem instead.
+printf '\n# This test only.\nmodem-test: .*\nkernel: .*(md1|MD1|ccci|CCCI|modem).*\n' >>"$1/expected.txt"
+# The check takes longer.
+sed -i -e 's/m.wait_serial("^check: end", 120)/m.wait_serial("^check: end", 1200)/' \
+	-e 's/^\( *\)m.type("sudo poweroff\\n")$/&; time.sleep(10); m.type(PASSWORD + "\\n")/' "$1/try-root.py"
+grep -q '"^check: end", 1200' "$1/try-root.py"
+grep -q 'poweroff.*PASSWORD' "$1/try-root.py"
