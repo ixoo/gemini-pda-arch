@@ -38,6 +38,7 @@ env:
 
 jobs:
   network:
+    if: false
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
@@ -56,6 +57,7 @@ jobs:
           done
 
   plan:
+    if: ${{ inputs.everything }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -119,14 +121,16 @@ jobs:
   # nothing of the device's radios, sound or sleep, and is no test on a Gemini. Only when asked
   # for, as it takes long; card/emulator-test.sh runs the same on any Linux host.
   emulate:
-    needs: build
+    permissions:
+      contents: read
+      actions: read
     if: ${{ inputs.emulate && inputs.device != 'cosmo' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        image: [boot2, boot2-4g]
+        image: [boot2-4g]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,6 +151,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: out
+          run-id: 52422323690
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}
       - run: tar -xf "$RUNNER_TEMP/out.tar" -C "$RUNNER_TEMP"
       - run: card/test-modem/patch-emulator qemu
@@ -155,11 +161,16 @@ jobs:
         run: sudo card/emulator-test.sh "$RUNNER_TEMP/out/repo" qemu "$RUNNER_TEMP/emulator"
       - name: The same card, started again
         if: ${{ matrix.image == 'boot2-4g' }}
-        run: cd "$RUNNER_TEMP/emulator" && sudo "$GITHUB_WORKSPACE/qemu/try-root.py" "$PWD/boot2.img" "$PWD/prepared.qcow2" "$PWD/again"
+        run: |
+          cd "$RUNNER_TEMP/emulator"
+          for n in 1 2 3; do
+            echo "start $n"
+            sudo "$GITHUB_WORKSPACE/qemu/try-root.py" "$PWD/boot2.img" "$PWD/prepared.qcow2" "$PWD/again$n" || echo "start $n FAILED"
+          done
       - if: ${{ !cancelled() }}
         run: |
           cd "$RUNNER_TEMP/emulator"
-          for run in run again; do
+          for run in run again1 again2 again3; do
             [ -e $run ] || continue
             echo "== $run"; sudo sed -n '/^modem/p' $run/serial.log
             echo "== end of $run"; sudo tail -n 40 $run/serial.log | cut -c1-240

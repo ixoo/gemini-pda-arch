@@ -46,3 +46,4 @@ sed -i -e 's/m.wait_serial("^check: end", 120)/m.wait_serial("^check: end", 1200
 	-e 's/^\( *\)m.type("sudo poweroff\\n")$/&; time.sleep(10); m.type(PASSWORD + "\\n")/' "$1/try-root.py"
 grep -q '"^check: end", 1200' "$1/try-root.py"
 grep -q 'poweroff.*PASSWORD' "$1/try-root.py"
+python3 "$here/retry.py" "$1/try-root.py"
