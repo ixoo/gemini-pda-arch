@@ -22,7 +22,7 @@ depends=('gemini-common>=100-9' 'python')
 conflicts=('cosmo-base')
 backup=('etc/sudoers.d/21-gemini-modem')
 options=('!debug' '!strip')
-source=(device.conf noctalia-device.toml libcamera.yaml gemini-no-av1.user.js audio-start display-start wifi-start sleep-radios hw-load
+source=(device.conf noctalia-device.toml libcamera.yaml gemini-no-av1.user.js audio-start display-start wifi-start wifi-record sleep-radios hw-load
         cpu-profile cpus-dark firmware-needs AGENTS.md keymaps HiFi.conf modules-load.conf hw-radio.conf
         mt6797-mt6351.conf gemini-serial-console.service
         usb-autosuspend.rules gemini-sodi.service spm-sleep.conf gemini-big-cores.service
@@ -33,7 +33,7 @@ source=(device.conf noctalia-device.toml libcamera.yaml gemini-no-av1.user.js au
         "layouts.xkb::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/symbols/planet_vndr/gemini"
         "xkeyboard-config-COPYING::https://raw.githubusercontent.com/gemian/xkeyboard-config/${_xkbrev}/COPYING"
         "ckbcomp-${_csver}::https://salsa.debian.org/installer-team/console-setup/-/raw/debian/${_csver}/Keyboard/ckbcomp")
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP
             '56baafdde43da9e3d66474f231a9bfd9d8d9fda40cd4c4af939ae1251db426cb'
             '6ca90f4b67dced4062894d6d77f4cc39343df9e359fc12f5e5d3c89ef2a3ef6d'
@@ -43,7 +43,7 @@ package() {
     local units=$pkgdir/usr/lib/systemd/system
     # What gemini-common's scripts ask about the device, and run.
     install -Dm644 -t "$pkgdir/usr/share/gemini" device.conf firmware-needs
-    install -Dm755 -t "$pkgdir/usr/lib/gemini" audio-start display-start wifi-start hw-load cpu-profile cpus-dark
+    install -Dm755 -t "$pkgdir/usr/lib/gemini" audio-start display-start wifi-start wifi-record hw-load cpu-profile cpus-dark
     install -Dm755 sleep-radios "$pkgdir/usr/lib/systemd/system-sleep/gemini-radios"
     install -Dm644 noctalia-device.toml "$pkgdir/etc/skel/.config/noctalia/05-gemini-device.toml"
     # What any agent on the device should know: the device, the gemini command and the rules that
