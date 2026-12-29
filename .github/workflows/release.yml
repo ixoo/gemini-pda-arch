@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [boot2-4g]
+        image: [boot2, boot2-4g]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -160,7 +160,7 @@ jobs:
       - name: Test
         run: sudo card/emulator-test.sh "$RUNNER_TEMP/out/repo" qemu "$RUNNER_TEMP/emulator"
       - name: The same card, started again
-        if: ${{ matrix.image == 'boot2-4g' }}
+        if: ${{ !cancelled() }}
         run: |
           cd "$RUNNER_TEMP/emulator"
           for n in 1 2 3; do
@@ -175,6 +175,20 @@ jobs:
             echo "== $run"; sudo sed -n '/^modem/p' $run/serial.log
             echo "== end of $run"; sudo tail -n 40 $run/serial.log | cut -c1-240
           done
+      - if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/emulator"
+          sudo qemu-img convert -c -O qcow2 prepared.qcow2 "$RUNNER_TEMP/card.qcow2"
+          sudo cp boot2.img "$RUNNER_TEMP/boot.img"; sudo chmod a+r "$RUNNER_TEMP"/{card.qcow2,boot.img}; ls -l "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: card-${{ matrix.image }}
+          path: |
+            ${{ runner.temp }}/card.qcow2
+            ${{ runner.temp }}/boot.img
+          retention-days: 3
+          compression-level: 0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

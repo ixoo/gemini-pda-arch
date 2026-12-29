@@ -1,13 +1,25 @@
 # SPDX-License-Identifier: MIT
-# The keys that switch to the text console are pressed at each try, not once: a busy desktop can miss them.
+# Shows the console in the log each time the test finds no login, and gives up sooner.
 import sys
 s = open(sys.argv[1]).read()
-a = """        if attempt:
-            m.key("ctrl-c")"""
-assert s.count(a) == 1
-s = s.replace(a, """        if attempt:
-            print("no login at try", attempt, "- colours on the screen:", colours(m.screen()), flush=True)
-            m.key("ctrl-alt-tab" if desktop else "ctrl-alt-2")
-            time.sleep(3)
-            m.key("ctrl-c")""")
+
+
+def r(a, b):
+    global s
+    assert s.count(a) == 1, a
+    s = s.replace(a, b)
+
+
+r("""        if "check: begin" in m.serial():
+            break
+""", """        if "check: begin" in m.serial():
+            break
+        picture = m.out / f"try{attempt}.png"
+        m.qmp.run("screendump", filename=str(picture), format="png")
+        print(f"PICTURE {picture.parent.name} {picture.name}",
+              __import__("base64").b64encode(picture.read_bytes()).decode(), flush=True)
+    else:
+        raise SystemExit("no login on the console")
+""")
+r('m.wait_serial("^check: end", 1200)', 'm.wait_serial("^check: end", 700)')
 open(sys.argv[1], "w").write(s)
